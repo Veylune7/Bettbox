@@ -155,13 +155,24 @@ class ProxyCard extends StatelessWidget {
   Measure get measure => globalState.measure;
 
   Widget _buildProxyNameWithIcon(
+    BuildContext context,
     WidgetRef ref, {
-    required Widget nameWidget,
-    required bool showMark,
+    required ProxyDisplayName displayName,
+    required double topRightReserve,
   }) {
+    final isSplitLayout = displayName.isSplit && type != ProxyCardType.min;
+    final nameWidget = _buildProxyNameText(
+      context,
+      displayName: displayName,
+      topRightReserve: isSplitLayout ? topRightReserve : 0,
+    );
+
     Widget wrapPadding(Widget child) {
-      if (showMark) {
-        return Padding(padding: const EdgeInsets.only(right: 28), child: child);
+      if (!isSplitLayout && topRightReserve > 0) {
+        return Padding(
+          padding: EdgeInsets.only(right: topRightReserve),
+          child: child,
+        );
       }
       return child;
     }
@@ -200,12 +211,55 @@ class ProxyCard extends StatelessWidget {
     );
   }
 
-  Widget _buildProxyNameText(BuildContext context) {
+  Widget _buildProxyNameText(
+    BuildContext context, {
+    required ProxyDisplayName displayName,
+    required double topRightReserve,
+  }) {
     final maxLines = type == ProxyCardType.min ? 1 : 2;
+    if (displayName.isSplit && maxLines == 2) {
+      final headerStyle = context.textTheme.bodySmall?.copyWith(
+        fontSize: 11.5,
+        height: 1.2,
+        color: context.colorScheme.onSurfaceVariant.opacity80,
+      );
+      final primaryStyle = context.textTheme.bodyMedium?.copyWith(
+        height: 1.25,
+      );
+      return SizedBox(
+        height: measure.bodyMediumHeight * 2,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 1.5,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(right: topRightReserve),
+              child: EmojiText(
+                displayName.header!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: headerStyle,
+              ),
+            ),
+            EmojiText(
+              displayName.primary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: primaryStyle,
+            ),
+          ],
+        ),
+      );
+    }
+    final displayText = maxLines == 1
+        ? displayName.singleLine
+        : displayName.primary;
     return SizedBox(
       height: measure.bodyMediumHeight * maxLines,
       child: EmojiText(
-        proxy.name,
+        displayText,
         maxLines: maxLines,
         overflow: TextOverflow.ellipsis,
         style: context.textTheme.bodyMedium,
@@ -214,7 +268,6 @@ class ProxyCard extends StatelessWidget {
   }
 
   Widget _buildFooter(BuildContext context, Widget delayText) {
-    final multiplier = parseProxyMultiplier(proxy.name);
     if (type == ProxyCardType.expand) {
       final labelSmallHeight = measure.labelSmallHeight;
       return SizedBox(
@@ -234,18 +287,7 @@ class ProxyCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 spacing: 6,
                 children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: _ProxyMetaTag(proxy.type)),
-                        if (multiplier != null) ...[
-                          const SizedBox(width: 5),
-                          ProxyMultiplierBadge(multiplier: multiplier),
-                        ],
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _ProxyMetaTag(proxy.type)),
                   delayText,
                 ],
               ),
@@ -262,25 +304,14 @@ class ProxyCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: TooltipText(
-                    text: Text(
-                      proxy.type,
-                      style: bodySmallStyle?.copyWith(
-                        overflow: TextOverflow.ellipsis,
-                        color: bodySmallStyle.color?.opacity80,
-                      ),
-                    ),
-                  ),
+            child: TooltipText(
+              text: Text(
+                proxy.type,
+                style: bodySmallStyle?.copyWith(
+                  overflow: TextOverflow.ellipsis,
+                  color: bodySmallStyle.color?.opacity80,
                 ),
-                if (multiplier != null) ...[
-                  const SizedBox(width: 5),
-                  ProxyMultiplierBadge(multiplier: multiplier),
-                ],
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -343,8 +374,13 @@ class ProxyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final delayText = ProxyDelayText(proxy: proxy, testUrl: testUrl);
-    final nameTextWidget = _buildProxyNameText(context);
     final footerWidget = _buildFooter(context, delayText);
+    final parsedMultiplier = parseProxyMultiplier(proxy.name);
+    final visibleMultiplier =
+        parsedMultiplier != null && parsedMultiplier.shouldDisplay
+        ? parsedMultiplier
+        : null;
+    final displayName = formatProxyDisplayName(proxy.name);
     return Consumer(
       builder: (context, ref, _) {
         final isSelected = _isSelectedProxy(ref);
@@ -360,10 +396,20 @@ class ProxyCard extends StatelessWidget {
                 (state) => state.delayStability && state.smartTakeover,
               ),
             );
+        final showMark = isComputedMatch || isSmartPick;
+        final showMultiplier = visibleMultiplier != null;
+        final badgeReserve = visibleMultiplier != null
+            ? estimateMultiplierBadgeWidth(visibleMultiplier)
+            : 0.0;
+        final topRightReserve =
+            (showMark ? 28.0 : 0.0) +
+            badgeReserve +
+            (showMark && showMultiplier ? 6.0 : 0.0);
         final proxyNameWidget = _buildProxyNameWithIcon(
+          context,
           ref,
-          nameWidget: nameTextWidget,
-          showMark: isComputedMatch || isSmartPick,
+          displayName: displayName,
+          topRightReserve: topRightReserve,
         );
         final card = Stack(
           children: [
@@ -386,14 +432,32 @@ class ProxyCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (isComputedMatch || isSmartPick)
+            if (showMark || visibleMultiplier != null)
               Positioned(
-                top: 0,
-                right: 0,
-                child: _ProxyMarkIcon(
-                  isComputedMatch
-                      ? Icons.lock_outline
-                      : Icons.auto_fix_high_outlined,
+                top: 8,
+                right: 10,
+                child: IgnorePointer(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (visibleMultiplier != null)
+                        Padding(
+                          padding: EdgeInsets.only(top: showMark ? 0 : 2),
+                          child: ProxyMultiplierBadge(
+                            multiplier: visibleMultiplier,
+                          ),
+                        ),
+                      if (visibleMultiplier != null && showMark)
+                        const SizedBox(width: 6),
+                      if (showMark)
+                        _ProxyMarkIcon(
+                          isComputedMatch
+                              ? Icons.lock_outline
+                              : Icons.auto_fix_high_outlined,
+                        ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -458,19 +522,15 @@ class _ProxyMarkIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      alignment: Alignment.topRight,
-      margin: const EdgeInsets.all(8),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: colorScheme.secondaryContainer,
-        ),
-        child: Icon(
-          context.resolveIcon(icon),
-          size: 18,
-          color: colorScheme.onSecondaryContainer,
-        ),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colorScheme.secondaryContainer,
+      ),
+      child: Icon(
+        context.resolveIcon(icon),
+        size: 18,
+        color: colorScheme.onSecondaryContainer,
       ),
     );
   }
