@@ -50,7 +50,11 @@ const lastManagedScriptVersionKey = 'last_managed_script_version';
 const scriptCacheVersion = 4;
 const restartAutoStartKey = 'restart_auto_start';
 const double dialogCommonWidth = 300;
-const repository = 'appshubcc/Bettbox';
+// KIRZ-FORK: 隔离更新源，默认指向本 Fork，禁止回退到 appshubcc/Bettbox。
+const repository = String.fromEnvironment(
+  'APP_UPDATE_REPOSITORY',
+  defaultValue: 'Veylune7/Bettbox',
+);
 const ipInfoToken = String.fromEnvironment('IPINFO_TOKEN', defaultValue: '');
 const defaultExternalControllerPort = 9090;
 const maxMobileWidth = 600;

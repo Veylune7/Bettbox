@@ -12,6 +12,9 @@ import 'package:path/path.dart' hide windows;
 
 class AppUpdater {
   static const _assetSuffix = String.fromEnvironment('APP_ASSET_SUFFIX');
+  static const _enableInAppUpdater = bool.fromEnvironment(
+    'ENABLE_IN_APP_UPDATER',
+  );
   static const _checksumsName = 'sha256sums.txt';
   static const _coreSignaturesName = 'macos-core-sigs.txt';
   static const _linuxInstallDir = '/usr/share/Bettbox';
@@ -57,7 +60,10 @@ open "\$3"
           },
         );
 
-  bool get isSupported => _assetSuffix.isNotEmpty && !appPath.isPortable;
+  // KIRZ-FORK: Fork 通过 Actions Artifact 分发，默认禁用应用内下载器以防误装官方包；
+  // 若未来开启 Fork Release 分发，可传入 --dart-define=ENABLE_IN_APP_UPDATER=true。
+  bool get isSupported =>
+      _enableInAppUpdater && _assetSuffix.isNotEmpty && !appPath.isPortable;
 
   String releaseTagUrl(String tagName) =>
       'https://github.com/$repository/releases/tag/$tagName';

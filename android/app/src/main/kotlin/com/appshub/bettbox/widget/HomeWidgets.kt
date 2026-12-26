@@ -17,7 +17,7 @@ abstract class HomeWidgetProvider : AppWidgetProvider() {
     abstract val style: HomeWidgetStyle
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == HomeWidgets.ACTION_TOGGLE) {
+        if (intent.action == HomeWidgets.toggleAction(context)) {
             val pending = goAsync()
             GlobalState.handleToggle()
             ColdStart.awaitLaunch(pending::finish)
@@ -67,7 +67,9 @@ object HomeWidgets {
     private const val KEY_SNAPSHOT = "snapshot"
     const val EXTRA_ACTION = "bettbox.home_widget.action"
     const val ACTION_REFRESH = "refresh"
-    const val ACTION_TOGGLE = "com.appshub.bettbox.home_widget.TOGGLE"
+    private const val ACTION_TOGGLE_SUFFIX = ".home_widget.TOGGLE"
+
+    fun toggleAction(context: Context): String = "${context.packageName}$ACTION_TOGGLE_SUFFIX"
 
     @Volatile
     private var pendingAction: String? = null
@@ -131,7 +133,7 @@ object HomeWidgets {
 
     fun toggleIntent(context: Context, style: HomeWidgetStyle): Intent? =
         providers.firstOrNull { it.second == style }?.let {
-            Intent(context, it.first).setAction(ACTION_TOGGLE)
+            Intent(context, it.first).setAction(toggleAction(context))
         }
 
     fun launchIntent(context: Context, action: String?): Intent? =

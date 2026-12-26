@@ -9,11 +9,22 @@ val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-val mStoreFile = file("keystore.jks")
-val mStorePassword: String? = localProperties.getProperty("storePassword")
-val mKeyAlias: String? = localProperties.getProperty("keyAlias")
-val mKeyPassword: String? = localProperties.getProperty("keyPassword")
+fun nonBlank(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+
+val mStoreFile = nonBlank(System.getenv("KEYSTORE_PATH"))?.let { file(it) } ?: file("keystore.jks")
+val mStorePassword: String? =
+    nonBlank(System.getenv("KEYSTORE_PASSWORD")) ?: nonBlank(localProperties.getProperty("storePassword"))
+val mKeyAlias: String? =
+    nonBlank(System.getenv("KEY_ALIAS")) ?: nonBlank(localProperties.getProperty("keyAlias"))
+val mKeyPassword: String? =
+    nonBlank(System.getenv("KEY_PASSWORD")) ?: nonBlank(localProperties.getProperty("keyPassword"))
 val isRelease = mStoreFile.exists() && mStorePassword != null && mKeyAlias != null && mKeyPassword != null
+val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+if (requireReleaseSigning && !isRelease) {
+    throw org.gradle.api.GradleException(
+        "REQUIRE_RELEASE_SIGNING=true but release signing credentials (KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD) are incomplete or keystore file is missing."
+    )
+}
 
 android {
     namespace = "com.appshub.bettbox"
@@ -26,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.appshub.bettbox"
+        applicationId = "com.appshub.bettbox.fork"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode
