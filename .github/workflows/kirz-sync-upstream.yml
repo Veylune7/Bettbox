@@ -12,6 +12,13 @@ name: Kirz Sync Upstream (uclort/Bettbox custom-build)
 #   - .github/workflows/kirz-build-android.yml
 #   - .github/workflows/kirz-sync-upstream.yml
 #   - KIRZ_FORK_NOTES.md
+#   - android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl
+#   - android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt
+#   - android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt
+#   - android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt
+#   - lib/plugins/shizuku.dart
+#   - lib/views/shizuku_keep_alive.dart
+#   - test/plugins/shizuku_test.dart
 #
 # [定制修改文件]
 #   - lib/views/proxies/card.dart                                           (节点倍率徽章)
@@ -27,6 +34,9 @@ name: Kirz Sync Upstream (uclort/Bettbox custom-build)
 #   - lib/common/identity.dart                                              (packageId 同步)
 #   - android/app/src/main/kotlin/com/appshub/bettbox/widget/HomeWidgets.kt (动态 packageName 动作)
 #   - android/app/src/main/kotlin/com/appshub/bettbox/services/AppUpdateDownloadService.kt
+#   - android/app/proguard-rules.pro                                      (Shizuku keep 规则)
+#   - android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt (Shizuku 插件注册)
+#   - lib/views/other_setting.dart                                          (Shizuku 保后台入口)
 #
 # [GITHUB_TOKEN 权限与限制说明]
 #   1. 默认 GITHUB_TOKEN 无 `workflows` 权限：若上游改动了 `.github/workflows/**`，
@@ -97,6 +107,16 @@ jobs:
             ".github/workflows/kirz-build-android.yml"
             ".github/workflows/kirz-sync-upstream.yml"
             "KIRZ_FORK_NOTES.md"
+            "android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl"
+            "android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt"
+            "android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt"
+            "android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt"
+            "lib/plugins/shizuku.dart"
+            "lib/views/shizuku_keep_alive.dart"
+            "test/plugins/shizuku_test.dart"
+            "android/app/proguard-rules.pro"
+            "android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt"
+            "lib/views/other_setting.dart"
           )
 
           create_notification_issue() {
@@ -225,6 +245,20 @@ jobs:
             || guard_errors+=("lib/views/proxies/multiplier_badge.dart missing")
           [[ -f lib/views/dashboard/widgets/traffic_ratio_panel.dart ]] \
             || guard_errors+=("lib/views/dashboard/widgets/traffic_ratio_panel.dart missing")
+          [[ -f android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl ]] \
+            || guard_errors+=("android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl missing")
+          [[ -f android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt ]] \
+            || guard_errors+=("android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt missing")
+          [[ -f android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt ]] \
+            || guard_errors+=("android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt missing")
+          [[ -f android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt ]] \
+            || guard_errors+=("android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt missing")
+          [[ -f lib/plugins/shizuku.dart ]] \
+            || guard_errors+=("lib/plugins/shizuku.dart missing")
+          [[ -f lib/views/shizuku_keep_alive.dart ]] \
+            || guard_errors+=("lib/views/shizuku_keep_alive.dart missing")
+          [[ -f test/plugins/shizuku_test.dart ]] \
+            || guard_errors+=("test/plugins/shizuku_test.dart missing")
 
           if [[ "${#guard_errors[@]}" -gt 0 ]]; then
             guard_md="$(printf -- '- %s\n' "${guard_errors[@]}")"
