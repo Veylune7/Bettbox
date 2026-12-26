@@ -128,21 +128,43 @@ class _ShizukuKeepAliveViewState extends ConsumerState<ShizukuKeepAliveView>
     }
   }
 
-  Future<void> _refreshAll({required bool queryItemsIfReady}) async {
+  Future<void> _refreshAll({
+    required bool queryItemsIfReady,
+    bool manual = false,
+  }) async {
     final bridge = shizuku;
     if (bridge == null) {
-      if (mounted) setState(() => _loadingEnv = false);
+      if (mounted) {
+        setState(() => _loadingEnv = false);
+        if (manual) {
+          context.showSnackBar('当前平台不支持 Shizuku 检测');
+        }
+      }
       return;
     }
+    if (manual && _busy) return;
+    if (manual) {
+      setState(() {
+        _busy = true;
+        _statusMessage = null;
+      });
+    }
     try {
+      final minDelay = manual
+          ? Future<void>.delayed(const Duration(milliseconds: 180))
+          : Future<void>.value();
       final env = await bridge.getEnvironment();
+      await minDelay;
       if (!mounted) return;
       setState(() {
         _env = env;
         _loadingEnv = false;
       });
       if (queryItemsIfReady && env.isReady) {
-        await _queryKeepAliveItems();
+        await _queryKeepAliveItems(manageBusy: !manual);
+      }
+      if (manual && mounted) {
+        context.showSnackBar('已重新检测：当前 Shizuku 状态为「${_env.stateLabel}」');
       }
     } catch (e) {
       commonPrint.warn('刷新 Shizuku 环境失败: $e');
@@ -151,6 +173,13 @@ class _ShizukuKeepAliveViewState extends ConsumerState<ShizukuKeepAliveView>
           _loadingEnv = false;
           _statusMessage = '检测 Shizuku 状态异常：$e';
         });
+        if (manual) {
+          context.showSnackBar('检测 Shizuku 状态异常：$e');
+        }
+      }
+    } finally {
+      if (manual && mounted) {
+        setState(() => _busy = false);
       }
     }
   }
@@ -350,9 +379,17 @@ class _ShizukuKeepAliveViewState extends ConsumerState<ShizukuKeepAliveView>
                 OutlinedButton.icon(
                   onPressed: _busy
                       ? null
-                      : () => _refreshAll(queryItemsIfReady: true),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('重新检测'),
+                      : () => unawaited(
+                          _refreshAll(queryItemsIfReady: true, manual: true),
+                        ),
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 18),
+                  label: Text(_busy ? '检测中…' : '重新检测'),
                 ),
             ],
           ),
