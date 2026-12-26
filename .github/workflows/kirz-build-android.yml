@@ -1,0 +1,238 @@
+name: Kirz Build Android arm64 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kirz-custom
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kirz-build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GO_VERSION: '1.26'
+  GO_DOWNLOAD_BASE_URL: 'https://github.com/MetaCubeX/go/releases/download/build'
+  GRADLE_OPTS: -Dorg.gradle.vfs.watch=false -Dorg.gradle.daemon=false -Dorg.gradle.caching=false
+  SENTRY_BACKEND: none
+
+jobs:
+  build-android-arm64:
+    name: Build Android arm64-v8a (Standard)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Setup Rust (Android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Isolate Android caches and check disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle_home="${RUNNER_TEMP}/bettbox-gradle"
+          pub_cache="${RUNNER_TEMP}/bettbox-pub-cache"
+          mkdir -p "${gradle_home}" "${pub_cache}"
+          {
+            echo "GRADLE_USER_HOME=${gradle_home}"
+            echo "PUB_CACHE=${pub_cache}"
+            echo "CARGO_INCREMENTAL=0"
+          } >> "${GITHUB_ENV}"
+
+          available_kb="$(df -Pk "${GITHUB_WORKSPACE}" | awk 'NR == 2 { print $4 }')"
+          required_kb=$((10 * 1024 * 1024))
+          df -h "${GITHUB_WORKSPACE}"
+          if [[ "${available_kb}" -lt "${required_kb}" ]]; then
+            echo "Available disk space is below 10 GiB; aborting build." >&2
+            exit 1
+          fi
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_version="28.2.13676358"
+          set +o pipefail
+          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            --install "ndk;${ndk_version}" >/dev/null
+          sdk_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          if [[ "${sdk_status}" -ne 0 ]]; then
+            echo "Failed to install Android NDK ${ndk_version} (exit ${sdk_status})." >&2
+            exit "${sdk_status}"
+          fi
+          echo "ANDROID_NDK=${ANDROID_SDK_ROOT}/ndk/${ndk_version}" >> "${GITHUB_ENV}"
+
+      - name: Configure Android Rust linkers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.cargo"
+          {
+            echo '[target.aarch64-linux-android]'
+            echo "linker = \"${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang\""
+            echo '[target.armv7-linux-androideabi]'
+            echo "linker = \"${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang\""
+            echo '[target.x86_64-linux-android]'
+            echo "linker = \"${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang\""
+            echo '[target.i686-linux-android]'
+            echo "linker = \"${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang\""
+          } > "${HOME}/.cargo/config.toml"
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-download-base-url: ${{ env.GO_DOWNLOAD_BASE_URL }}
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: '.fvmrc'
+          cache: true
+          cache-key: flutter-sdk-${{ runner.os }}-${{ hashFiles('.fvmrc') }}-${{ runner.arch }}
+
+      - name: Configure Android signing (Release or Debug fallback)
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${KEYSTORE_PASSWORD}" && -n "${KEY_ALIAS}" && -n "${KEY_PASSWORD}" ]]; then
+            keystore_path="${RUNNER_TEMP}/kirz-release.jks"
+            printf '%s' "${KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 --decode > "${keystore_path}"
+            chmod 600 "${keystore_path}"
+            keytool -list \
+              -keystore "${keystore_path}" \
+              -storepass "${KEYSTORE_PASSWORD}" \
+              -alias "${KEY_ALIAS}" >/dev/null
+            {
+              echo "KEYSTORE_PATH=${keystore_path}"
+              echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}"
+              echo "KEY_ALIAS=${KEY_ALIAS}"
+              echo "KEY_PASSWORD=${KEY_PASSWORD}"
+            } >> "${GITHUB_ENV}"
+            echo "mode=release" >> "${GITHUB_OUTPUT}"
+            echo "Using release keystore from GitHub Secrets."
+          else
+            echo "::warning::Android release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are not fully configured. Falling back to debug signing."
+            echo "mode=debug" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Fetch Flutter dependencies and run codegen
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          dart run build_runner build -d
+
+      - name: Build Android arm64-v8a Standard APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          # setup.dart --standard compiles core/Clash.Meta with standard tags (with_gvisor,cmfa)
+          # and passes --build-dart-define=APP_STANDARD=true --build-dart-define=APP_ENV=stable
+          dart setup.dart android --arch arm64 --env stable --standard
+
+      - name: Prepare versioned APK artifact and verify signature
+        id: artifact
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          raw_version="$(awk '$1 == "version:" { print $2; exit }' pubspec.yaml)"
+          version_name="${raw_version%%+*}"
+          short_sha="${GITHUB_SHA:0:7}"
+
+          apk_path="$(find dist -type f -name '*.apk' -print | sort | head -n 1 || true)"
+          if [[ -z "${apk_path}" ]]; then
+            apk_path="$(find build/app/outputs/flutter-apk -type f -name '*arm64*.apk' -print | sort | head -n 1 || true)"
+          fi
+          if [[ -z "${apk_path}" || ! -f "${apk_path}" ]]; then
+            echo "Error: No built Android arm64 APK found under dist/ or build/app/outputs/flutter-apk/." >&2
+            exit 1
+          fi
+
+          sign_tag=""
+          if [[ "${SIGNING_MODE}" != "release" ]]; then
+            sign_tag="-debugsigned"
+          fi
+
+          out_dir="release-artifact"
+          mkdir -p "${out_dir}"
+          out_name="Bettbox-Fork-v${version_name}-${short_sha}-android-standard-arm64-v8a${sign_tag}.apk"
+          out_path="${out_dir}/${out_name}"
+          cp "${apk_path}" "${out_path}"
+
+          apksigner_path="$(
+            find "${ANDROID_SDK_ROOT}/build-tools" \
+              -mindepth 2 -maxdepth 2 -type f -name apksigner -print |
+              sort -V | tail -n 1 || true
+          )"
+          if [[ -n "${apksigner_path}" ]]; then
+            "${apksigner_path}" verify --verbose --print-certs "${out_path}"
+          fi
+
+          (
+            cd "${out_dir}"
+            sha256sum "${out_name}" > "${out_name}.sha256"
+          )
+
+          {
+            echo "version=${version_name}"
+            echo "apk_name=${out_name}"
+          } >> "${GITHUB_OUTPUT}"
+
+          {
+            echo "## Kirz Bettbox Fork Android Build"
+            echo
+            echo "- Version: \`v${version_name}\` (\`${raw_version}\`)"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Signing: \`${SIGNING_MODE}\`"
+            echo "- APK: \`${out_name}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Bettbox-Fork-v${{ steps.artifact.outputs.version }}-android-arm64-v8a-${{ steps.signing.outputs.mode }}
+          path: release-artifact/**
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 30
+
+      - name: Cleanup sensitive files and temporary caches
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/kirz-release.jks"
+          rm -rf -- \
+            "${RUNNER_TEMP}/bettbox-gradle" \
+            "${RUNNER_TEMP}/bettbox-pub-cache" \
+            "${GITHUB_WORKSPACE}/build" \
+            "${GITHUB_WORKSPACE}/.dart_tool" \
+            "${GITHUB_WORKSPACE}/android/.gradle"
