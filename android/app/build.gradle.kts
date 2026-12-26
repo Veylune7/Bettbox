@@ -39,6 +39,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        aidl = true
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.appshub.bettbox.fork"
         minSdk = 24
@@ -102,6 +107,8 @@ dependencies {
         exclude(group = "com.google.guava", module = "guava")
     }
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
 
 configurations.all {
