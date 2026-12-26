@@ -5,6 +5,7 @@ import 'package:bett_box/plugins/app.dart';
 import 'package:bett_box/plugins/service.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
+import 'package:bett_box/views/shizuku_keep_alive.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -738,6 +739,7 @@ class _OtherSettingViewState extends State<OtherSettingView>
           if (system.isWindows) const NetworkFixItem(),
           if (_showBatteryOptimization)
             BatteryOptimizationItem(onRequest: _requestBatteryOptimization),
+          if (system.isAndroid) const ShizukuKeepAliveEntryItem(),
         ],
       ),
     ]);

@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.appshub.bettbox.plugins.AppPlugin
 import com.appshub.bettbox.plugins.ServicePlugin
+import com.appshub.bettbox.plugins.ShizukuPlugin
 import com.appshub.bettbox.plugins.TilePlugin
 import com.appshub.bettbox.plugins.VpnPlugin
 import com.appshub.bettbox.widget.HomeWidgets
@@ -100,7 +101,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        listOf(AppPlugin(), ServicePlugin(), TilePlugin()).forEach { plugin ->
+        listOf(AppPlugin(), ServicePlugin(), TilePlugin(), ShizukuPlugin()).forEach { plugin ->
             if (flutterEngine.plugins.get(plugin.javaClass) == null) {
                 flutterEngine.plugins.add(plugin)
             }
