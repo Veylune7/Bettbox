@@ -285,7 +285,7 @@ class AppUpdateDownloadService : Service() {
 
     private fun restoreNotificationPendingIntent(): PendingIntent {
         val intent = Intent(this, AppUpdateDownloadService::class.java).apply {
-            action = restoreNotificationAction(this)
+            action = restoreNotificationAction(this@AppUpdateDownloadService)
         }
         return PendingIntent.getService(
             this,
