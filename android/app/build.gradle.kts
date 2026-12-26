@@ -19,6 +19,14 @@ val mKeyAlias: String? =
 val mKeyPassword: String? =
     nonBlank(System.getenv("KEY_PASSWORD")) ?: nonBlank(localProperties.getProperty("keyPassword"))
 val isRelease = mStoreFile.exists() && mStorePassword != null && mKeyAlias != null && mKeyPassword != null
+val isCi = System.getenv("CI") == "true" || System.getenv("GITHUB_ACTIONS") == "true"
+if (isCi && !isRelease) {
+    throw GradleException(
+        "Release signing secrets are missing in CI " +
+            "(KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD); " +
+            "refusing to fall back to an ephemeral debug keystore."
+    )
+}
 
 android {
     namespace = "com.appshub.bettbox"
