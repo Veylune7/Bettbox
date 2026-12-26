@@ -1,0 +1,369 @@
+name: Kirz Sync Upstream (appshubcc/Bettbox main)
+
+# ==============================================================================
+# Fork 定制文件保护清单与同步策略说明（官方基线版）
+# ==============================================================================
+# 同步策略：每周一次（每周一 UTC 01:17 / 北京时间 09:17）三方合并官方 appshubcc/Bettbox@main，
+# 同时支持 workflow_dispatch 手动按需触发。
+# 选择“每周同步 main”而非“每日同步”或“仅跟 Release Tag”的原因：
+#   1. 相比每日同步：官方 main 活跃期每日多提交，每周合并可避开开发途中的中间态并降低 CI 噪音；
+#   2. 相比仅跟 Release Tag：官方正式 Release 周期较长，常规 bugfix 与性能优化先落 main，且
+#      三方合并 main 无需维护 tag 筛选或应对 -test tag 重打；配合标准三方合并（严禁 -X theirs）
+#      与全量 guard_errors 守卫，可兼顾及时性与稳定性。
+#
+# [独占新增文件（13 个）]
+#   - lib/views/proxies/multiplier_badge.dart
+#   - test/views/proxies/multiplier_badge_test.dart
+#   - lib/views/dashboard/widgets/traffic_ratio_panel.dart
+#   - android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl
+#   - android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt
+#   - android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt
+#   - android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt
+#   - lib/plugins/shizuku.dart
+#   - lib/views/shizuku_keep_alive.dart
+#   - test/plugins/shizuku_test.dart
+#   - .github/workflows/kirz-build-android.yml
+#   - .github/workflows/kirz-sync-upstream.yml
+#   - KIRZ_FORK_NOTES.md
+#
+# [定制修改文件（20 个）]
+#   - android/app/build.gradle.kts                                          (包名并存 + 严格 env 签名 + Shizuku/AIDL)
+#   - android/app/proguard-rules.pro                                        (Shizuku/AIDL/rikka/moe keep 规则)
+#   - android/app/src/main/AndroidManifest.xml                              (应用/磁贴名 Bettbox Fork + ShizukuProvider)
+#   - android/app/src/main/res/values/strings.xml                           (bett_box -> Bettbox Fork)
+#   - android/app/src/main/res/values-zh-rCN/strings.xml                    (bett_box -> Bettbox Fork)
+#   - android/app/src/main/res/values-zh-rTW/strings.xml                    (bett_box -> Bettbox Fork)
+#   - android/app/src/main/res/values-ru/strings.xml                        (bett_box -> Bettbox Fork)
+#   - android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt       (注册 ShizukuPlugin)
+#   - android/app/src/main/kotlin/com/appshub/bettbox/widget/HomeWidgets.kt (动态 packageName 动作)
+#   - lib/common/identity.dart                                              (packageId 同步)
+#   - lib/common/constant.dart                                              (更新源默认指向 Veylune7/Bettbox)
+#   - lib/common/updater.dart                                               (默认禁用应用内下载器防误装官方包)
+#   - lib/views/proxies/card.dart                                           (右上圆点倍率 + 标题清洗，保留官方 _ProxyDesc)
+#   - lib/views/dashboard/widgets/traffic_usage.dart                        (宽/竖卡接入代理/直连占比环 + Top IP)
+#   - lib/views/dashboard/widgets/network_speed.dart                        (网速卡累计流量)
+#   - lib/views/dashboard/widgets/network_speed_small.dart                  (小网速卡累计流量)
+#   - lib/models/traffic_stats.dart                                         (默认开启流量统计)
+#   - lib/models/generated/traffic_stats.g.dart                             (同步默认 enable=true)
+#   - lib/models/generated/traffic_stats.freezed.dart                       (同步默认 enable=true)
+#   - lib/views/other_setting.dart                                          (系统分组下挂载 Shizuku 保后台入口)
+# ==============================================================================
+
+on:
+  schedule:
+    # 每周一 UTC 01:17（北京时间 09:17）
+    - cron: '17 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: kirz-sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: appshubcc/Bettbox
+  UPSTREAM_BRANCH: main
+  TARGET_BRANCH: kirz-official
+
+jobs:
+  sync:
+    name: Sync appshubcc/Bettbox main into kirz-official
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT || github.token }}
+
+      - name: Fetch upstream and merge into kirz-official
+        id: sync
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_SYNC_PAT: ${{ secrets.SYNC_PAT != '' && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+
+          protected_files=(
+            "lib/views/proxies/multiplier_badge.dart"
+            "test/views/proxies/multiplier_badge_test.dart"
+            "lib/views/dashboard/widgets/traffic_ratio_panel.dart"
+            "android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl"
+            "android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt"
+            "android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt"
+            "android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt"
+            "lib/plugins/shizuku.dart"
+            "lib/views/shizuku_keep_alive.dart"
+            "test/plugins/shizuku_test.dart"
+            ".github/workflows/kirz-build-android.yml"
+            ".github/workflows/kirz-sync-upstream.yml"
+            "KIRZ_FORK_NOTES.md"
+            "android/app/build.gradle.kts"
+            "android/app/proguard-rules.pro"
+            "android/app/src/main/AndroidManifest.xml"
+            "android/app/src/main/res/values/strings.xml"
+            "android/app/src/main/res/values-zh-rCN/strings.xml"
+            "android/app/src/main/res/values-zh-rTW/strings.xml"
+            "android/app/src/main/res/values-ru/strings.xml"
+            "android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt"
+            "android/app/src/main/kotlin/com/appshub/bettbox/widget/HomeWidgets.kt"
+            "lib/common/identity.dart"
+            "lib/common/constant.dart"
+            "lib/common/updater.dart"
+            "lib/views/proxies/card.dart"
+            "lib/views/dashboard/widgets/traffic_usage.dart"
+            "lib/views/dashboard/widgets/network_speed.dart"
+            "lib/views/dashboard/widgets/network_speed_small.dart"
+            "lib/models/traffic_stats.dart"
+            "lib/models/generated/traffic_stats.g.dart"
+            "lib/models/generated/traffic_stats.freezed.dart"
+            "lib/views/other_setting.dart"
+          )
+
+          create_notification_issue() {
+            local title="$1"
+            local body="$2"
+            local existing_number
+            existing_number="$(
+              gh issue list \
+                --repo "${GITHUB_REPOSITORY}" \
+                --state open \
+                --limit 50 \
+                --json number,title |
+                jq -r --arg t "${title}" 'map(select(.title == $t)) | .[0].number // ""'
+            )"
+            if [[ -n "${existing_number}" ]]; then
+              gh issue comment "${existing_number}" \
+                --repo "${GITHUB_REPOSITORY}" \
+                --body "${body}"
+            else
+              gh issue create \
+                --repo "${GITHUB_REPOSITORY}" \
+                --title "${title}" \
+                --body "${body}"
+            fi
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+
+          before_sha="$(git rev-parse HEAD)"
+          upstream_sha="$(git rev-parse "upstream/${UPSTREAM_BRANCH}")"
+          today_utc="$(date -u +%Y-%m-%d)"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          if git merge-base --is-ancestor "${upstream_sha}" HEAD; then
+            echo "Already up to date with ${UPSTREAM_REPO}@${UPSTREAM_BRANCH} (${upstream_sha:0:12})."
+            {
+              echo "## 上游同步完成（无新提交）"
+              echo
+              echo "- 分支：\`${TARGET_BRANCH}\` (\`${before_sha:0:12}\`)"
+              echo "- 上游：\`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` (\`${upstream_sha:0:12}\`)"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          # 标准三方合并（严禁 -X theirs，保护本地定制不被静默覆盖）
+          set +e
+          git merge --no-edit --no-ff "upstream/${UPSTREAM_BRANCH}" \
+            -m "chore(sync): merge ${UPSTREAM_REPO}@${UPSTREAM_BRANCH} (${upstream_sha:0:12})"
+          merge_status=$?
+          set -e
+
+          if [[ "${merge_status}" -ne 0 ]]; then
+            mapfile -t conflicts < <(git diff --name-only --diff-filter=U | sort)
+            git merge --abort || true
+
+            conflict_summary=""
+            if [[ "${#conflicts[@]}" -eq 0 ]]; then
+              conflict_summary="unknown-conflict"
+            elif [[ "${#conflicts[@]}" -le 3 ]]; then
+              conflict_summary="$(IFS=', '; echo "${conflicts[*]}")"
+            else
+              conflict_summary="${conflicts[0]}, ${conflicts[1]}, ${conflicts[2]} (+$(( ${#conflicts[@]} - 3 )) more)"
+            fi
+
+            issue_title="[Upstream Sync Conflict ${today_utc}] ${conflict_summary}"
+            if [[ "${#issue_title}" -gt 240 ]]; then
+              issue_title="${issue_title:0:237}..."
+            fi
+
+            conflict_md=""
+            for file in "${conflicts[@]}"; do
+              marker=""
+              for protected in "${protected_files[@]}"; do
+                if [[ "${file}" == "${protected}" ]]; then
+                  marker=" **(protected fork file)**"
+                  break
+                fi
+              done
+              conflict_md+="- \`${file}\`${marker}"$'\n'
+            done
+
+            issue_body="$(cat <<EOF
+          定时同步 \`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` 到 \`${TARGET_BRANCH}\` 时发生合并冲突，已自动中止合并。
+
+          - **日期 (UTC)**: \`${today_utc}\`
+          - **本地 HEAD**: \`${before_sha}\`
+          - **上游提交**: \`${upstream_sha}\`
+          - **Workflow Run**: ${run_url}
+
+          ### 冲突文件（共 ${#conflicts[@]} 个）
+
+          ${conflict_md}
+          ### 本地手动解决步骤
+
+          \`\`\`bash
+          git fetch origin ${TARGET_BRANCH}
+          git checkout ${TARGET_BRANCH}
+          git remote add upstream https://github.com/${UPSTREAM_REPO}.git 2>/dev/null || true
+          git fetch upstream ${UPSTREAM_BRANCH}
+          git merge upstream/${UPSTREAM_BRANCH}
+          # 解决冲突后确认四件功能、ShizukuProvider、更新隔离与 com.appshub.bettbox.fork 包名完好，然后：
+          git push origin ${TARGET_BRANCH}
+          \`\`\`
+          EOF
+          )"
+
+            create_notification_issue "${issue_title}" "${issue_body}"
+            echo "Merge conflict detected (${#conflicts[@]} files). Notification issue created." >&2
+            exit 1
+          fi
+
+          # 合并后完整性校验：逐项守卫包名、签名、更新隔离、四件功能与 Shizuku 模块
+          guard_errors=()
+          grep -Fq 'applicationId = "com.appshub.bettbox.fork"' android/app/build.gradle.kts \
+            || guard_errors+=("android/app/build.gradle.kts missing applicationId com.appshub.bettbox.fork")
+          grep -Fq 'REQUIRE_RELEASE_SIGNING' android/app/build.gradle.kts \
+            || guard_errors+=("android/app/build.gradle.kts missing REQUIRE_RELEASE_SIGNING guard")
+          grep -Fq 'dev.rikka.shizuku:provider:13.1.5' android/app/build.gradle.kts \
+            || guard_errors+=("android/app/build.gradle.kts missing Shizuku dependency")
+          grep -Fq "packageId = 'com.appshub.bettbox.fork'" lib/common/identity.dart \
+            || guard_errors+=("lib/common/identity.dart missing packageId com.appshub.bettbox.fork")
+          grep -Fq "defaultValue: 'Veylune7/Bettbox'" lib/common/constant.dart \
+            || guard_errors+=("lib/common/constant.dart missing Veylune7/Bettbox update isolation")
+          grep -Fq '_enableInAppUpdater' lib/common/updater.dart \
+            || guard_errors+=("lib/common/updater.dart missing _enableInAppUpdater isolation guard")
+          grep -Fq 'android:label="Bettbox Fork"' android/app/src/main/AndroidManifest.xml \
+            || guard_errors+=("android/app/src/main/AndroidManifest.xml missing Bettbox Fork label")
+          grep -Fq 'rikka.shizuku.ShizukuProvider' android/app/src/main/AndroidManifest.xml \
+            || guard_errors+=("android/app/src/main/AndroidManifest.xml missing ShizukuProvider declaration")
+          grep -Fq 'rikka.shizuku.**' android/app/proguard-rules.pro \
+            || guard_errors+=("android/app/proguard-rules.pro missing rikka.shizuku keep")
+          grep -Fq 'moe.shizuku.**' android/app/proguard-rules.pro \
+            || guard_errors+=("android/app/proguard-rules.pro missing moe.shizuku keep")
+          grep -Fq 'ShizukuPlugin()' android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt \
+            || guard_errors+=("MainActivity.kt missing ShizukuPlugin registration")
+          grep -Fq 'toggleAction(context)' android/app/src/main/kotlin/com/appshub/bettbox/widget/HomeWidgets.kt \
+            || guard_errors+=("HomeWidgets.kt missing dynamic packageName toggleAction")
+          grep -Fq 'ShizukuKeepAliveEntryItem' lib/views/other_setting.dart \
+            || guard_errors+=("lib/views/other_setting.dart missing ShizukuKeepAliveEntryItem")
+          grep -Fq 'ProxyMultiplierBadge' lib/views/proxies/card.dart \
+            || guard_errors+=("lib/views/proxies/card.dart missing ProxyMultiplierBadge")
+          grep -Fq 'TrafficRatioWidePanel' lib/views/dashboard/widgets/traffic_usage.dart \
+            || guard_errors+=("lib/views/dashboard/widgets/traffic_usage.dart missing TrafficRatioWidePanel")
+          grep -Fq '_cumulativeTraffic' lib/views/dashboard/widgets/network_speed.dart \
+            || guard_errors+=("lib/views/dashboard/widgets/network_speed.dart missing _cumulativeTraffic")
+          grep -Fq '_totalTraffic' lib/views/dashboard/widgets/network_speed_small.dart \
+            || guard_errors+=("lib/views/dashboard/widgets/network_speed_small.dart missing _totalTraffic")
+          grep -Fq '@Default(true) bool enable' lib/models/traffic_stats.dart \
+            || guard_errors+=("lib/models/traffic_stats.dart missing default enable=true")
+          for req_file in \
+            lib/views/proxies/multiplier_badge.dart \
+            test/views/proxies/multiplier_badge_test.dart \
+            lib/views/dashboard/widgets/traffic_ratio_panel.dart \
+            android/app/src/main/aidl/com/appshub/bettbox/shizuku/IKeepAliveService.aidl \
+            android/app/src/main/kotlin/com/appshub/bettbox/plugins/ShizukuPlugin.kt \
+            android/app/src/main/kotlin/com/appshub/bettbox/shizuku/KeepAliveUserService.kt \
+            android/app/src/main/kotlin/com/appshub/bettbox/shizuku/ShizukuKeepAliveManager.kt \
+            lib/plugins/shizuku.dart \
+            lib/views/shizuku_keep_alive.dart \
+            test/plugins/shizuku_test.dart; do
+            [[ -f "${req_file}" ]] || guard_errors+=("${req_file} missing")
+          done
+
+          if [[ "${#guard_errors[@]}" -gt 0 ]]; then
+            guard_md="$(printf -- '- %s\n' "${guard_errors[@]}")"
+            issue_title="[Upstream Sync Guard Failed ${today_utc}] protected fork invariants broken"
+            issue_body="$(cat <<EOF
+          自动合并 \`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` (\`${upstream_sha}\`) 虽无 Git 冲突，但触发了定制保护校验失败，已阻止推送。
+
+          - **Workflow Run**: ${run_url}
+
+          ### 校验失败项
+
+          ${guard_md}
+          EOF
+          )"
+            create_notification_issue "${issue_title}" "${issue_body}"
+            echo "Post-merge fork guard failed; refusing to push." >&2
+            exit 1
+          fi
+
+          # 检测合并是否包含 .github/workflows/** 变更（默认 GITHUB_TOKEN 无法推送 workflow 变更）
+          mapfile -t changed_workflows < <(
+            git diff --name-only "${before_sha}" HEAD -- '.github/workflows/**'
+          )
+
+          set +e
+          push_output="$(git push origin "HEAD:${TARGET_BRANCH}" 2>&1)"
+          push_status=$?
+          set -e
+          printf '%s\n' "${push_output}"
+
+          if [[ "${push_status}" -ne 0 ]]; then
+            wf_md=""
+            if [[ "${#changed_workflows[@]}" -gt 0 ]]; then
+              wf_md="$(printf -- '- `%s`\n' "${changed_workflows[@]}")"
+            else
+              wf_md="- (无 workflow 文件变更)"
+            fi
+            issue_title="[Upstream Sync Push Failed ${today_utc}] ${TARGET_BRANCH} push rejected"
+            issue_body="$(cat <<EOF
+          自动合并 \`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` (\`${upstream_sha}\`) 成功，但推送到 \`${TARGET_BRANCH}\` 失败。
+
+          - **是否配置 SYNC_PAT**: \`${HAS_SYNC_PAT}\`
+          - **Workflow Run**: ${run_url}
+
+          ### 本次合并涉及的 workflow 文件
+
+          ${wf_md}
+
+          > 若错误包含 \`without workflows permission\`，说明上游修改了 \`.github/workflows/**\` 且默认 \`GITHUB_TOKEN\` 无推送 workflow 权限。请在本地手动合并推送，或在仓库 Secrets 中配置具备 \`workflow\` 权限的 \`SYNC_PAT\`。
+
+          ### 推送输出
+
+          \`\`\`text
+          ${push_output}
+          \`\`\`
+          EOF
+          )"
+            create_notification_issue "${issue_title}" "${issue_body}"
+            exit "${push_status}"
+          fi
+
+          after_sha="$(git rev-parse HEAD)"
+          {
+            echo "## 上游同步成功"
+            echo
+            echo "- 分支：\`${TARGET_BRANCH}\`"
+            echo "- 合并前：\`${before_sha:0:12}\`"
+            echo "- 合并后：\`${after_sha:0:12}\`"
+            echo "- 上游：\`${UPSTREAM_REPO}@${UPSTREAM_BRANCH}\` (\`${upstream_sha:0:12}\`)"
+            echo "- 使用 SYNC_PAT：\`${HAS_SYNC_PAT}\`"
+            if [[ "${HAS_SYNC_PAT}" != "true" ]]; then
+              echo
+              echo "> 提示：本次使用默认 \`GITHUB_TOKEN\` 推送，GitHub 不会自动级联触发 \`Kirz Build Android arm64 APK\`；如需构建请手动触发 workflow 或配置 \`SYNC_PAT\`。"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
