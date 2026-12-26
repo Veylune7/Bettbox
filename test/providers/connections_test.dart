@@ -14,6 +14,7 @@ TrackerInfo _info(
   int? speed,
   String host = '',
   String network = '',
+  List<Map<String, Object?>> trace = const [],
 }) {
   return TrackerInfo(
     id: id,
@@ -24,6 +25,7 @@ TrackerInfo _info(
     chains: const [],
     rule: '',
     rulePayload: '',
+    trace: trace,
   );
 }
 
@@ -75,15 +77,47 @@ void main() {
     expect(activeIds(), ['c', 'b', 'a']);
   });
 
-  test('已关闭的连接不再出现在活动列表中', () {
+  // KIRZ-FORK: 内核 Join 时即把活跃连接写入请求历史，历史含活跃连接；
+  // 活动列表以活跃快照为准，已关闭列表排除快照中的 id，两者严格互斥。
+  test('请求历史含活跃连接时活动列表不被扣空、已关闭不重复', () {
     container.read(connectionsProvider.notifier).value = [
       _info('a', 1, speed: 0),
       _info('b', 2, speed: 0),
     ];
-    container.read(requestsProvider.notifier).addRequests([_info('a', 1)]);
+    container.read(requestsProvider.notifier).addRequests([
+      _info('a', 1),
+      _info('b', 2),
+      _info('c', 3),
+    ]);
 
-    expect(activeIds(), ['b']);
-    expect(allIds(), ['b', 'a*']);
+    expect(activeIds(), ['b', 'a']);
+    expect(container.read(filteredRequestsProvider).map((e) => e.id).toList(), [
+      'c',
+    ]);
+    expect(allIds(), ['c*', 'b', 'a']);
+  });
+
+  test('拨号中的 pending 不计入已关闭，拨号失败保留', () {
+    container.read(requestsProvider.notifier).addRequests([
+      _info(
+        'p',
+        1,
+        trace: [
+          {'status': 'pending'},
+        ],
+      ),
+      _info(
+        'e',
+        2,
+        trace: [
+          {'status': 'error'},
+        ],
+      ),
+    ]);
+
+    expect(container.read(filteredRequestsProvider).map((e) => e.id).toList(), [
+      'e',
+    ]);
   });
 
   test('全部默认按创建时间排列，连接关闭后位置不变', () {

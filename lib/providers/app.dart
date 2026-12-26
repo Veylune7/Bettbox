@@ -174,14 +174,31 @@ bool _matchTrackerInfo(
   return true;
 }
 
+bool _isPendingRequest(TrackerInfo item) {
+  if (item.chains.isNotEmpty || item.upload > 0 || item.download > 0) {
+    return false;
+  }
+  return item.trace.isNotEmpty && item.trace.last['status'] == 'pending';
+}
+
+// KIRZ-FORK: 内核 Join/Leave 及拨号 pending 均写入 requestsProvider（历史含活跃连接），
+// 连接页的“已关闭”列表需排除当前活跃快照中的 id 及尚在拨号中的 pending 条目；
+// 网络面板直接消费 requestsProvider 本体，不受此派生过滤影响。
 final filteredRequestsProvider = Provider<List<TrackerInfo>>((ref) {
   final requests = ref.watch(requestsProvider.select((s) => s.list));
+  final activeConnections = ref.watch(connectionsProvider);
   final query = ref.watch(connectionsSearchProvider).toLowerCase().trim();
   final keywords = ref.watch(connectionsKeywordsProvider);
   final udpOnly = ref.watch(connectionsUdpOnlyProvider);
+  final activeIds = {for (final item in activeConnections) item.id};
 
   return requests
-      .where((item) => _matchTrackerInfo(item, query, keywords, udpOnly))
+      .where(
+        (item) =>
+            !activeIds.contains(item.id) &&
+            !_isPendingRequest(item) &&
+            _matchTrackerInfo(item, query, keywords, udpOnly),
+      )
       .toList();
 });
 
@@ -643,21 +660,18 @@ int _compareTrackerInfo(
   return b.id.compareTo(a.id);
 }
 
+// KIRZ-FORK: connectionsProvider 本身即内核活跃连接快照（DefaultManager.Range），
+// 不能再减去 requestsProvider 的全部 id（内核 Join 时已将活跃连接写入请求历史，
+// 减去会导致活动列表被误清空为 0）；已关闭去重由 filteredRequestsProvider 排除活跃 id 保证。
 final filteredConnectionsProvider = Provider<List<TrackerInfo>>((ref) {
   final connections = ref.watch(connectionsProvider);
-  final closed = ref.watch(requestsProvider.select((state) => state.list));
   final query = ref.watch(connectionsSearchProvider).toLowerCase().trim();
   final keywords = ref.watch(connectionsKeywordsProvider);
   final udpOnly = ref.watch(connectionsUdpOnlyProvider);
   final sortType = ref.watch(connectionsSortProvider);
-  final closedIds = {for (final item in closed) item.id};
 
   return connections
-      .where(
-        (item) =>
-            !closedIds.contains(item.id) &&
-            _matchTrackerInfo(item, query, keywords, udpOnly),
-      )
+      .where((item) => _matchTrackerInfo(item, query, keywords, udpOnly))
       .toList()
     ..sort((a, b) => _compareTrackerInfo(sortType, a, b));
 });
