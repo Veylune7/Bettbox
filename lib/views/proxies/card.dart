@@ -6,6 +6,7 @@ import 'package:bett_box/state.dart';
 import 'package:bett_box/views/proxies/actions.dart';
 import 'package:bett_box/views/proxies/common.dart';
 import 'package:bett_box/views/proxies/list.dart';
+import 'package:bett_box/views/proxies/multiplier_badge.dart';
 import 'package:bett_box/views/proxies/tab.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -213,6 +214,7 @@ class ProxyCard extends StatelessWidget {
   }
 
   Widget _buildFooter(BuildContext context, Widget delayText) {
+    final multiplier = parseProxyMultiplier(proxy.name);
     if (type == ProxyCardType.expand) {
       final labelSmallHeight = measure.labelSmallHeight;
       return SizedBox(
@@ -229,13 +231,19 @@ class ProxyCard extends StatelessWidget {
             SizedBox(
               height: labelSmallHeight,
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 4,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: 6,
                 children: [
                   Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _ProxyMetaTag(proxy.type),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: _ProxyMetaTag(proxy.type)),
+                        if (multiplier != null) ...[
+                          const SizedBox(width: 5),
+                          ProxyMultiplierBadge(multiplier: multiplier),
+                        ],
+                      ],
                     ),
                   ),
                   delayText,
@@ -253,18 +261,29 @@ class ProxyCard extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Flexible(
-            flex: 1,
-            child: TooltipText(
-              text: Text(
-                proxy.type,
-                style: bodySmallStyle?.copyWith(
-                  overflow: TextOverflow.ellipsis,
-                  color: bodySmallStyle.color?.opacity80,
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: TooltipText(
+                    text: Text(
+                      proxy.type,
+                      style: bodySmallStyle?.copyWith(
+                        overflow: TextOverflow.ellipsis,
+                        color: bodySmallStyle.color?.opacity80,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                if (multiplier != null) ...[
+                  const SizedBox(width: 5),
+                  ProxyMultiplierBadge(multiplier: multiplier),
+                ],
+              ],
             ),
           ),
+          const SizedBox(width: 6),
           delayText,
         ],
       ),

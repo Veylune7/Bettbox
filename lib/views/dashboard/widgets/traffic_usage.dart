@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tile.dart';
+import 'traffic_ratio_panel.dart';
 
 class TrafficUsage extends ConsumerStatefulWidget {
   final DashboardTileSize? size;
@@ -126,6 +127,28 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
   }
 
   Widget _buildWide(BuildContext context, DashboardTileSize size) {
+    if (ref.watch(
+      trafficStatsSettingProvider.select((state) => state.enable),
+    )) {
+      return SizedBox(
+        height: getWidgetHeight(context, size.rows),
+        child: CommonCard(
+          onPressed: () =>
+              BaseNavigator.push(context, const TrafficStatsPage()),
+          child: DashboardDecor(
+            mark: DashboardDecor.icon(context, Icons.data_saver_off, 80),
+            bottom: true,
+            angle: 0.12,
+            child: TrafficTodayStatsScope(
+              builder: (_, today) => Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: TrafficRatioWidePanel(today: today),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final primaryColor = globalState.theme.darken3PrimaryContainer;
     final secondaryColor = globalState.theme.darken2SecondaryContainer;
     return SizedBox(
@@ -204,6 +227,102 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
     );
   }
 
+  Widget _buildLarge(BuildContext context) {
+    final enable = ref.watch(
+      trafficStatsSettingProvider.select((state) => state.enable),
+    );
+    final mutedStyle = context.textTheme.labelSmall?.copyWith(
+      color: context.colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return DashboardTileCard(
+      size: DashboardTileSize.large,
+      info: Info(
+        label: appLocalizations.trafficUsage,
+        iconData: Icons.data_saver_off,
+      ),
+      mark: DashboardDecor.icon(context, Icons.data_saver_off, 80),
+      markAngle: 0.12,
+      onPressed: () => BaseNavigator.push(context, const TrafficStatsPage()),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 14, 12),
+        child: enable
+            ? TrafficTodayStatsScope(
+                builder: (_, today) => TrafficRatioLargePanel(today: today),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ValueListenableBuilder<int>(
+                    valueListenable: dashboardRefreshManager.tick1s,
+                    builder: (_, _, _) {
+                      final traffic = ref.read(totalTrafficProvider);
+                      final total = TrafficValue(
+                        value: traffic.up.value + traffic.down.value,
+                      );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  total.show,
+                                  style: context.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    height: 1,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  appLocalizations.dashboardTotal,
+                                  style: mutedStyle,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '↑ ${traffic.up.show}   ↓ ${traffic.down.show}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mutedStyle,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      DashboardChip(
+                        icon: Icons.data_saver_off,
+                        label: appLocalizations.enable,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          appLocalizations.trafficStatsDesc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: mutedStyle,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<PageLabel>(currentPageLabelProvider, (prev, next) {
@@ -212,7 +331,32 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
       }
     });
 
-    if (widget.size case final size?) return _buildWide(context, size);
+    if (widget.size case final size?) {
+      return size == DashboardTileSize.large
+          ? _buildLarge(context)
+          : _buildWide(context, size);
+    }
+    if (ref.watch(
+      trafficStatsSettingProvider.select((state) => state.enable),
+    )) {
+      return SizedBox(
+        height: getWidgetHeight(context, 2),
+        child: CommonCard(
+          info: Info(
+            label: appLocalizations.trafficUsage,
+            iconData: Icons.data_saver_off,
+          ),
+          onPressed: () =>
+              BaseNavigator.push(context, const TrafficStatsPage()),
+          child: TrafficTodayStatsScope(
+            builder: (_, today) => Padding(
+              padding: baseInfoEdgeInsets.copyWith(top: 6),
+              child: TrafficRatioTallPanel(today: today),
+            ),
+          ),
+        ),
+      );
+    }
     final primaryColor = globalState.theme.darken3PrimaryContainer;
     final secondaryColor = globalState.theme.darken2SecondaryContainer;
     return SizedBox(

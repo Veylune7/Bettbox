@@ -35,8 +35,8 @@ class AppUpdateDownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> beginDownload()
-            ACTION_RESTORE_NOTIFICATION -> restoreCurrentNotification()
+            startAction(this) -> beginDownload()
+            restoreNotificationAction(this) -> restoreCurrentNotification()
             else -> restoreCurrentNotification()
         }
         return START_REDELIVER_INTENT
@@ -285,7 +285,7 @@ class AppUpdateDownloadService : Service() {
 
     private fun restoreNotificationPendingIntent(): PendingIntent {
         val intent = Intent(this, AppUpdateDownloadService::class.java).apply {
-            action = ACTION_RESTORE_NOTIFICATION
+            action = restoreNotificationAction(this)
         }
         return PendingIntent.getService(
             this,
@@ -361,9 +361,11 @@ class AppUpdateDownloadService : Service() {
     companion object {
         const val EXTRA_OPEN_UPDATE = "open_app_update"
 
-        private const val ACTION_START = "com.appshub.bettbox.action.START_APP_UPDATE"
-        private const val ACTION_RESTORE_NOTIFICATION =
-            "com.appshub.bettbox.action.RESTORE_APP_UPDATE_NOTIFICATION"
+        private fun startAction(context: Context): String =
+            "${context.packageName}.action.START_APP_UPDATE"
+
+        private fun restoreNotificationAction(context: Context): String =
+            "${context.packageName}.action.RESTORE_APP_UPDATE_NOTIFICATION"
         private const val NOTIFICATION_CHANNEL_ID = "bettbox_app_update"
         private const val NOTIFICATION_ID = 20260806
         private const val OPEN_APP_REQUEST_CODE = 20261
@@ -426,7 +428,7 @@ class AppUpdateDownloadService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AppUpdateDownloadService::class.java).apply {
-                    action = ACTION_START
+                    action = startAction(context)
                 },
             )
             return true
@@ -497,7 +499,7 @@ class AppUpdateDownloadService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AppUpdateDownloadService::class.java).apply {
-                    action = ACTION_RESTORE_NOTIFICATION
+                    action = restoreNotificationAction(context)
                 },
             )
         }
