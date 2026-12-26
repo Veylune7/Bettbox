@@ -73,6 +73,28 @@ class NetworkSpeed extends ConsumerWidget {
     );
   }
 
+  /// 本会话累计上行/下行流量行，复用 `totalTrafficProvider` 与 `TrafficValue` 单位格式化。
+  Widget _cumulativeTraffic(
+    BuildContext context,
+    Traffic totalTraffic, {
+    bool compact = false,
+  }) {
+    final upText = compact ? totalTraffic.up.shortShow : totalTraffic.up.show;
+    final downText = compact
+        ? totalTraffic.down.shortShow
+        : totalTraffic.down.show;
+    final label = compact ? '累计' : '本会话';
+    return Text(
+      '$label ↑ $upText  ↓ $downText',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.labelSmall?.copyWith(
+        color: context.colorScheme.onSurfaceVariant.opacity80,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+
   Widget _buildTile(
     BuildContext context,
     WidgetRef ref,
@@ -94,6 +116,7 @@ class NetworkSpeed extends ConsumerWidget {
           valueListenable: dashboardRefreshManager.tick1s,
           builder: (_, _, _) {
             final traffics = ref.read(trafficsProvider).list;
+            final totalTraffic = ref.read(totalTrafficProvider);
             final points = _getPoints(traffics);
             final traffic = _getLastTraffic(traffics);
             final down = _speedValue(
@@ -108,6 +131,11 @@ class NetworkSpeed extends ConsumerWidget {
               traffic.up,
               primary: false,
             );
+            final cumulative = _cumulativeTraffic(
+              context,
+              totalTraffic,
+              compact: true,
+            );
             final chart = LineChart(
               gradient: true,
               color: primaryColor,
@@ -118,17 +146,23 @@ class NetworkSpeed extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [down, const SizedBox(height: 6), up],
+                        children: [
+                          down,
+                          const SizedBox(height: 6),
+                          up,
+                          const SizedBox(height: 6),
+                          cumulative,
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Expanded(child: chart),
                 ],
               );
@@ -145,14 +179,22 @@ class NetworkSpeed extends ConsumerWidget {
                   ),
                   PositionedDirectional(
                     start: 16,
-                    bottom: 14,
+                    bottom: 10,
                     width: box.maxWidth * 0.58 - 24,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [down, const SizedBox(width: 14), up],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [down, const SizedBox(width: 14), up],
+                          ),
+                          const SizedBox(height: 4),
+                          cumulative,
+                        ],
                       ),
                     ),
                   ),
@@ -184,6 +226,7 @@ class NetworkSpeed extends ConsumerWidget {
             valueListenable: dashboardRefreshManager.tick1s,
             builder: (_, _, _) {
               final traffics = ref.read(trafficsProvider).list;
+              final totalTraffic = ref.read(totalTrafficProvider);
               final points = _getPoints(traffics);
               final speedText = _getLastTraffic(traffics).toSpeedText();
               return Stack(
@@ -191,7 +234,7 @@ class NetworkSpeed extends ConsumerWidget {
                   Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.only(
-                        top: 16,
+                        top: 26,
                         left: 0,
                         right: 0,
                         bottom: 0,
@@ -202,6 +245,12 @@ class NetworkSpeed extends ConsumerWidget {
                         points: points,
                       ),
                     ),
+                  ),
+                  PositionedDirectional(
+                    top: 4,
+                    start: 16,
+                    end: 16,
+                    child: _cumulativeTraffic(context, totalTraffic),
                   ),
                   Positioned(
                     top: 0,

@@ -218,7 +218,7 @@ return $default(_that.enable,_that.detail,_that.retentionDays,_that.siteIcon);ca
 @JsonSerializable()
 
 class _TrafficStatsProps implements TrafficStatsProps {
-  const _TrafficStatsProps({this.enable = false, this.detail = true, @JsonKey(fromJson: _retentionDaysFromJson) this.retentionDays = defaultTrafficStatsRetention, this.siteIcon = true});
+  const _TrafficStatsProps({this.enable = true, this.detail = true, @JsonKey(fromJson: _retentionDaysFromJson) this.retentionDays = defaultTrafficStatsRetention, this.siteIcon = true});
   factory _TrafficStatsProps.fromJson(Map<String, dynamic> json) => _$TrafficStatsPropsFromJson(json);
 
 @override@JsonKey() final  bool enable;

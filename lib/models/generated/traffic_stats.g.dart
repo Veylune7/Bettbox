@@ -8,7 +8,7 @@ part of '../traffic_stats.dart';
 
 _TrafficStatsProps _$TrafficStatsPropsFromJson(Map<String, dynamic> json) =>
     _TrafficStatsProps(
-      enable: json['enable'] as bool? ?? false,
+      enable: json['enable'] as bool? ?? true,
       detail: json['detail'] as bool? ?? true,
       retentionDays: json['retentionDays'] == null
           ? defaultTrafficStatsRetention

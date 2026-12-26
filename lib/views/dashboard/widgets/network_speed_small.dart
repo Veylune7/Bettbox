@@ -37,6 +37,7 @@ class _NetworkSpeedSmallContentState
 
   late List<Point> _points;
   late Traffic _lastTraffic;
+  late Traffic _totalTraffic;
 
   static List<Point> _getPoints(List<Traffic> traffics) {
     if (traffics.isEmpty) return _initPoints;
@@ -75,6 +76,7 @@ class _NetworkSpeedSmallContentState
     final traffics = ref.read(trafficsProvider).list;
     _points = _getPoints(traffics);
     _lastTraffic = _getLastTraffic(traffics);
+    _totalTraffic = ref.read(totalTrafficProvider);
     dashboardRefreshManager.tick1s.addListener(_handleTick);
   }
 
@@ -82,14 +84,18 @@ class _NetworkSpeedSmallContentState
     if (!mounted) return;
     final traffics = ref.read(trafficsProvider).list;
     final nextTraffic = _getLastTraffic(traffics);
+    final nextTotal = ref.read(totalTrafficProvider);
     final nextPoints = _getPoints(traffics);
     if (nextTraffic.up.value == _lastTraffic.up.value &&
         nextTraffic.down.value == _lastTraffic.down.value &&
+        nextTotal.up.value == _totalTraffic.up.value &&
+        nextTotal.down.value == _totalTraffic.down.value &&
         listEquals(nextPoints, _points)) {
       return;
     }
     setState(() {
       _lastTraffic = nextTraffic;
+      _totalTraffic = nextTotal;
       _points = nextPoints;
     });
   }
@@ -124,10 +130,26 @@ class _NetworkSpeedSmallContentState
             style: speedStyle,
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              '累计 ↑ ${_totalTraffic.up.shortShow}  ↓ ${_totalTraffic.down.shortShow}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                color: context.colorScheme.onSurfaceVariant.opacity80,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
         Flexible(
           flex: 1,
           child: Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(top: 6),
             child: LineChart(
               gradient: true,
               color: primaryColor,

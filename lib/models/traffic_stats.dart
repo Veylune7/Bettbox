@@ -19,7 +19,8 @@ int _retentionDaysFromJson(int days) =>
 @freezed
 abstract class TrafficStatsProps with _$TrafficStatsProps {
   const factory TrafficStatsProps({
-    @Default(false) bool enable,
+    // KIRZ-FORK: 默认开启流量统计以使仪表盘代理/直连占比环开箱可用。
+    @Default(true) bool enable,
     @Default(true) bool detail,
     @JsonKey(fromJson: _retentionDaysFromJson)
     @Default(defaultTrafficStatsRetention)

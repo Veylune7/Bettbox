@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tile.dart';
+import 'traffic_ratio_panel.dart';
 
 class TrafficUsage extends ConsumerStatefulWidget {
   final DashboardTileSize? size;
@@ -100,13 +101,41 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
     );
   }
 
+  Future<void> _openStats() async {
+    await BaseNavigator.push(context, const TrafficStatsPage());
+    if (mounted) {
+      TrafficTodayStatsScope.requestRefresh();
+    }
+  }
+
   Widget _buildWide(BuildContext context, DashboardTileSize size) {
+    if (ref.watch(
+      trafficStatsSettingProvider.select((state) => state.enable),
+    )) {
+      return SizedBox(
+        height: getWidgetHeight(context, size.rows),
+        child: CommonCard(
+          onPressed: _openStats,
+          child: DashboardDecor(
+            mark: DashboardDecor.icon(context, Icons.data_saver_off, 80),
+            bottom: true,
+            angle: 0.12,
+            child: TrafficTodayStatsScope(
+              builder: (_, today) => DashboardMarkPadding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: TrafficRatioWidePanel(today: today),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final primaryColor = globalState.theme.darken3PrimaryContainer;
     final secondaryColor = globalState.theme.darken2SecondaryContainer;
     return SizedBox(
       height: getWidgetHeight(context, size.rows),
       child: CommonCard(
-        onPressed: () => BaseNavigator.push(context, const TrafficStatsPage()),
+        onPressed: _openStats,
         child: DashboardDecor(
           mark: DashboardDecor.icon(context, Icons.data_saver_off, 80),
           bottom: true,
@@ -195,6 +224,26 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
           ? const _LargeTrafficUsage()
           : _buildWide(context, size);
     }
+    if (ref.watch(
+      trafficStatsSettingProvider.select((state) => state.enable),
+    )) {
+      return SizedBox(
+        height: getWidgetHeight(context, 2),
+        child: CommonCard(
+          info: Info(
+            label: appLocalizations.trafficUsage,
+            iconData: Icons.data_saver_off,
+          ),
+          onPressed: _openStats,
+          child: TrafficTodayStatsScope(
+            builder: (_, today) => Padding(
+              padding: baseInfoEdgeInsets.copyWith(top: 6),
+              child: TrafficRatioTallPanel(today: today),
+            ),
+          ),
+        ),
+      );
+    }
     final primaryColor = globalState.theme.darken3PrimaryContainer;
     final secondaryColor = globalState.theme.darken2SecondaryContainer;
     return SizedBox(
@@ -204,7 +253,7 @@ class _TrafficUsageState extends ConsumerState<TrafficUsage> {
           label: appLocalizations.trafficUsage,
           iconData: Icons.data_saver_off,
         ),
-        onPressed: () => BaseNavigator.push(context, const TrafficStatsPage()),
+        onPressed: _openStats,
         child: ValueListenableBuilder<int>(
           valueListenable: dashboardRefreshManager.tick1s,
           builder: (_, _, _) {
