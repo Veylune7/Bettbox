@@ -46,13 +46,19 @@
 
 - **`.github/workflows/kirz-build-android.yml`**：
   - 监听 `push` 到 `kirz-official` 与 `workflow_dispatch`；
-  - 仅构建 Android arm64-v8a Standard APK（`dart setup.dart android --arch arm64 --env stable --standard`）；
+  - 构建 Android arm64-v8a Standard APK（`dart setup.dart android --arch arm64 --env stable --standard`）；
   - **严格签名守卫**：缺少 4 个签名 Secrets（`KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`）时默认直接失败（`exit 1` + `REQUIRE_RELEASE_SIGNING=true`），仅 `workflow_dispatch` 显式勾选 `allow_debug_fallback=true` 才允许 debug 排障构建；
   - 构建前自动运行 `dart run build_runner build -d` 与两份 Fork 单元测试（`multiplier_badge_test.dart`、`shizuku_test.dart`）。
+- **`.github/workflows/kirz-build-windows.yml`**：
+  - 监听 `push` 到 `kirz-official` 与 `workflow_dispatch`；运行于 `windows-2022`；
+  - 复刻上游 Windows x64 Standard 管线（`core-only --standard` → SHA256 → `helper --core-hash` → `flutter build windows --release` → `package_windows.dart --arch amd64 --standard --portable`），跳过 SignPath 签名不阻塞构建，同时产出版本化安装版 `.exe` 与便携版 `.zip`（均附 `.sha256`）。
+- **`.github/workflows/kirz-build-macos.yml`**：
+  - 监听 `push` 到 `kirz-official` 与 `workflow_dispatch`；运行于 `macos-latest`，矩阵并行构建 `arm64`（Apple Silicon）与 `amd64`（Intel）Standard 版本；
+  - 复用 `dart setup.dart macos --arch <arch> --env stable --standard` 生成 `.dmg`（`amd64` 自动禁用 Impeller），并额外用 `ditto` 打包 `.zip`（均附 `.sha256`）；跳过 Apple 签名与 `CORE_SIGNING_KEY` 不阻塞构建，README 已注明右键打开与 `xattr -cr /Applications/Bettbox.app`。
 - **`.github/workflows/kirz-sync-upstream.yml`**：
   - 每周一 UTC 01:17（北京时间 09:17）定时 + `workflow_dispatch` 触发，标准三方合并 `appshubcc/Bettbox@main` 到 `kirz-official`（严禁 `-X theirs`）；
-  - `protected_files` 覆盖全部 33 个定制文件；`guard_errors` 逐项校验包名、签名守卫、更新隔离、Shizuku、倍率、占比环、网速累计与默认统计开关；冲突或守卫失败自动开 Issue 并阻断推送。
-- **复用现有 Secrets**：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`（必填，确保覆盖安装与 Shizuku 签名链稳定）；`SYNC_PAT`（可选，允许同步上游 workflow 变动并级联触发构建）。
+  - `protected_files` 覆盖全部 39 个定制文件（15 新增 + 24 修改）；`guard_errors` 逐项校验包名、签名守卫、更新隔离、Shizuku、倍率、占比环、网速累计、默认统计开关、README 与三平台工作流文件存在性；冲突或守卫失败自动开 Issue 并阻断推送。
+- **复用现有 Secrets**：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`（Android 必填，桌面端无需）；`SYNC_PAT`（可选，允许同步上游 workflow 变动并级联触发构建）。
 
 ---
 

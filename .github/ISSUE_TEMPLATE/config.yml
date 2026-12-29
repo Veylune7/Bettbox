@@ -1,4 +1,8 @@
+blank_issues_enabled: false
 contact_links:
-  - name: 💬 交流与讨论 / Channel & Chat
+  - name: 上游仓库问题反馈 / Upstream Issues (appshubcc/Bettbox)
+    url: https://github.com/appshubcc/Bettbox/issues
+    about: 属于官方原版 Bettbox 或 Mihomo 内核的通用问题，请前往上游仓库反馈 / Report upstream Bettbox or Mihomo issues to the upstream repository
+  - name: 💬 上游社区交流 / Upstream Telegram Chat
     url: https://t.me/bettbox_chat
-    about: 访问我们的 Telegram 讨论组 / Join the Telegram group
+    about: 访问上游 Bettbox Telegram 讨论组 / Join the upstream Bettbox Telegram group
