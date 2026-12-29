@@ -28,11 +28,12 @@ name: Kirz Sync Upstream (appshubcc/Bettbox main)
 #   - .github/workflows/kirz-sync-upstream.yml
 #   - KIRZ_FORK_NOTES.md
 #
-# [定制修改文件（24 个）]
+# [定制修改文件（25 个）]
 #   - .github/ISSUE_TEMPLATE/bug_report.yml                                (Fork 定制问题反馈模板)
 #   - .github/ISSUE_TEMPLATE/config.yml                                    (Fork/上游反馈分流配置)
 #   - .github/ISSUE_TEMPLATE/feature_request.yml                           (Fork 定制功能建议模板)
 #   - README.md                                                            (Fork 中文门面文档)
+#   - readme/README_zh.md                                                  (Fork 中文副本门面文档)
 #   - android/app/build.gradle.kts                                          (包名并存 + 严格 env 签名 + Shizuku/AIDL)
 #   - android/app/proguard-rules.pro                                        (Shizuku/AIDL/rikka/moe keep 规则)
 #   - android/app/src/main/AndroidManifest.xml                              (应用/磁贴名 Bettbox Fork + ShizukuProvider)
@@ -45,7 +46,7 @@ name: Kirz Sync Upstream (appshubcc/Bettbox main)
 #   - lib/common/identity.dart                                              (packageId 同步)
 #   - lib/common/constant.dart                                              (更新源默认指向 Veylune7/Bettbox)
 #   - lib/common/updater.dart                                               (默认禁用应用内下载器防误装官方包)
-#   - lib/views/proxies/card.dart                                           (右上圆点倍率 + 标题清洗，保留官方 _ProxyDesc)
+#   - lib/views/proxies/card.dart                                           (右上倍率徽章 + 标题清洗，保留官方 _ProxyDesc)
 #   - lib/views/dashboard/widgets/traffic_usage.dart                        (宽/竖卡接入代理/直连占比环 + Top IP)
 #   - lib/views/dashboard/widgets/network_speed.dart                        (网速卡累计流量)
 #   - lib/views/dashboard/widgets/network_speed_small.dart                  (小网速卡累计流量)
@@ -117,6 +118,7 @@ jobs:
             ".github/workflows/kirz-sync-upstream.yml"
             "KIRZ_FORK_NOTES.md"
             "README.md"
+            "readme/README_zh.md"
             "android/app/build.gradle.kts"
             "android/app/proguard-rules.pro"
             "android/app/src/main/AndroidManifest.xml"
@@ -257,6 +259,8 @@ jobs:
           guard_errors=()
           grep -Fq 'Veylune7/Bettbox' README.md \
             || guard_errors+=("README.md missing Veylune7/Bettbox fork documentation")
+          grep -Fq 'Veylune7/Bettbox' readme/README_zh.md \
+            || guard_errors+=("readme/README_zh.md missing Veylune7/Bettbox fork documentation")
           grep -Fq 'applicationId = "com.appshub.bettbox.fork"' android/app/build.gradle.kts \
             || guard_errors+=("android/app/build.gradle.kts missing applicationId com.appshub.bettbox.fork")
           grep -Fq 'REQUIRE_RELEASE_SIGNING' android/app/build.gradle.kts \
