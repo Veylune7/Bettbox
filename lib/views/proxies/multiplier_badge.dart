@@ -1,28 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 节点倍率色阶档位（蓝 → 靛 → 紫，避开红/黄/绿）。
-enum ProxyMultiplierTier {
-  /// ≤ 0.2x：雾蓝
-  mistBlue,
-
-  /// 0.2x < v < 1x：钴蓝
-  cobaltBlue,
-
-  /// = 1x：标准倍率，隐藏不显示
-  standard,
-
-  /// 1x < v < 2x：柔靛蓝（1~2x 独立过渡档）
-  softIndigo,
-
-  /// 2x ≤ v ≤ 4x：靛紫
-  indigoPurple,
-
-  /// 4x < v ≤ 8x：深紫
-  deepPurple,
-
-  /// > 8x（含 9~10x 及 >10x 统一封顶）：深梅紫
-  deepPlum,
-}
+/// 节点倍率分档（与 FlClash Fork 定版样式一致）：
+/// - `standard`（1x）：隐藏不占位；
+/// - `regular`（<10x，含 <1x）：无底色灰字；
+/// - `high`（>=10x）：实心琥珀/深橙胶囊 + 警告图标 + 白色加粗。
+enum ProxyMultiplierTier { standard, regular, high }
 
 /// 节点倍率解析结果。
 @immutable
@@ -32,6 +14,7 @@ class ProxyMultiplier {
   const ProxyMultiplier(this.value);
 
   static const _epsilon = 1e-6;
+  static const _highThreshold = 10.0;
 
   /// 是否为标准 1x 倍率。
   bool get isStandard => (value - 1.0).abs() <= _epsilon;
@@ -39,15 +22,11 @@ class ProxyMultiplier {
   /// 是否应在卡片上显示（1x 隐藏不显示）。
   bool get shouldDisplay => !isStandard;
 
-  /// 对应蓝→靛→紫分档。
+  /// 对应倍率分档。
   ProxyMultiplierTier get tier {
-    if (value <= 0.2 + _epsilon) return ProxyMultiplierTier.mistBlue;
-    if (value < 1.0 - _epsilon) return ProxyMultiplierTier.cobaltBlue;
     if (isStandard) return ProxyMultiplierTier.standard;
-    if (value < 2.0 - _epsilon) return ProxyMultiplierTier.softIndigo;
-    if (value <= 4.0 + _epsilon) return ProxyMultiplierTier.indigoPurple;
-    if (value <= 8.0 + _epsilon) return ProxyMultiplierTier.deepPurple;
-    return ProxyMultiplierTier.deepPlum;
+    if (value >= _highThreshold - _epsilon) return ProxyMultiplierTier.high;
+    return ProxyMultiplierTier.regular;
   }
 
   /// 标准化展示文案，例如 `0.1x`、`0.5x`、`1.5x`、`2x`、`12x`。
@@ -114,7 +93,7 @@ final _multiplierPatterns = <RegExp>[
   RegExp(r'[\[\(（【]\s*(\d+\.\d+)\s*[\]\)）】]'),
 ];
 
-/// 放宽上限至 100x，覆盖高倍专线（>10x 统一按最深档封顶）并过滤年份/加密套件等大数。
+/// 放宽上限至 100x，覆盖高倍专线并过滤年份/加密套件等大数。
 const _maxValidMultiplier = 100.0;
 
 ({ProxyMultiplier multiplier, RegExpMatch match})? _matchMultiplier(
@@ -238,82 +217,126 @@ ProxyDisplayName formatProxyDisplayName(String rawName) {
   );
 }
 
-/// 按蓝→靛→紫单一色阶解析圆点与文字同色（1x 返回 `null`）。
-/// 深色模式保持同一色相递进并抬高明度，确保在暗色卡片上清晰可读。
-Color? resolveMultiplierColor(
+typedef ProxyMultiplierColors = ({Color? background, Color foreground});
+
+const _highBadgePadding = EdgeInsets.symmetric(horizontal: 6, vertical: 3);
+const _highIconSize = 12.0;
+const _highIconGap = 3.0;
+
+// 与 FlClash Fork 一致：浅色 65%、深色 60%，确保在卡片表面满足 WCAG AA（≥4.5:1）。
+const _lightRegularAlpha = 0.65;
+const _darkRegularAlpha = 0.6;
+
+/// 解析倍率徽章配色：
+/// - `standard`（1x）：返回 `null`，隐藏不占位；
+/// - `regular`（<10x）：无底色灰字（主题 `onSurface` 浅色 65% / 深色 60%）；
+/// - `high`（>=10x）：实心琥珀/深橙底（浅色 `#B85408` / 深色 `#BD5600`）+ 白色前景。
+ProxyMultiplierColors? resolveMultiplierColors(
   ProxyMultiplierTier tier,
-  Brightness brightness,
+  ColorScheme colorScheme,
 ) {
-  final isDark = brightness == Brightness.dark;
+  final isDark = colorScheme.brightness == Brightness.dark;
   return switch (tier) {
-    ProxyMultiplierTier.mistBlue =>
-      isDark ? const Color(0xFF8FAEC9) : const Color(0xFF6382A6),
-    ProxyMultiplierTier.cobaltBlue =>
-      isDark ? const Color(0xFF7EA4E6) : const Color(0xFF3B62A8),
     ProxyMultiplierTier.standard => null,
-    ProxyMultiplierTier.softIndigo =>
-      isDark ? const Color(0xFF939AE8) : const Color(0xFF4C56B0),
-    ProxyMultiplierTier.indigoPurple =>
-      isDark ? const Color(0xFFA38DF0) : const Color(0xFF5642A6),
-    ProxyMultiplierTier.deepPurple =>
-      isDark ? const Color(0xFFB886F2) : const Color(0xFF5B2E91),
-    ProxyMultiplierTier.deepPlum =>
-      isDark ? const Color(0xFFCD86EA) : const Color(0xFF4E1D6E),
+    ProxyMultiplierTier.regular => (
+      background: null,
+      foreground: colorScheme.onSurface.withValues(
+        alpha: isDark ? _darkRegularAlpha : _lightRegularAlpha,
+      ),
+    ),
+    ProxyMultiplierTier.high => (
+      background: isDark ? const Color(0xFFBD5600) : const Color(0xFFB85408),
+      foreground: Colors.white,
+    ),
   };
 }
 
-/// 估算右上角倍率角标水平占位宽度，用于标题首行避让。
+/// 估算右上角倍率徽章水平占位宽度，用于标题首行避让。
 double estimateMultiplierBadgeWidth(ProxyMultiplier multiplier) {
   if (!multiplier.shouldDisplay) return 0;
-  // 圆点 5.5 + 间距 3.5 + 等宽数字/x（约 6.8/字符）+ 右侧微调余量 6
-  final estimated = 5.5 + 3.5 + multiplier.label.length * 6.8 + 6.0;
-  return estimated < 34.0 ? 34.0 : estimated;
+  if (multiplier.tier == ProxyMultiplierTier.high) {
+    // 胶囊左右内边距 12 + 警告图标 12 + 间距 3 + 加粗等宽字符（约 7.2/字）+ 左侧避让余量 8
+    return 35.0 + multiplier.label.length * 7.2;
+  }
+  // 无底色灰字：等宽字符（约 6.8/字）+ 左侧避让余量 8
+  final estimated = multiplier.label.length * 6.8 + 8.0;
+  return estimated < 24.0 ? 24.0 : estimated;
 }
 
-/// 节点卡右上角倍率角标：小圆点 + 同色倍率数字，无底框，1x 自动隐藏。
+/// 节点卡右上角倍率徽章（与 FlClash Fork 定版样式一致）：
+/// - `1x`：隐藏不占位；
+/// - `<10x`：无底色灰字（11dp 常规字重等宽数字）；
+/// - `>=10x`：实心琥珀/深橙胶囊 + 警告图标 + 白色加粗等宽数字。
 class ProxyMultiplierBadge extends StatelessWidget {
   final ProxyMultiplier multiplier;
 
-  const ProxyMultiplierBadge({super.key, required this.multiplier});
+  /// 用于与标题首行垂直居中对齐的高度；未指定时按自身紧凑尺寸渲染。
+  final double? height;
+
+  const ProxyMultiplierBadge({
+    super.key,
+    required this.multiplier,
+    this.height,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (!multiplier.shouldDisplay) {
-      return const SizedBox.shrink();
-    }
-    final color = resolveMultiplierColor(
-      multiplier.tier,
-      Theme.of(context).brightness,
+    final tier = multiplier.tier;
+    final colors = resolveMultiplierColors(
+      tier,
+      Theme.of(context).colorScheme,
     );
-    if (color == null) {
+    if (colors == null) {
       return const SizedBox.shrink();
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Container(
-          width: 5.5,
-          height: 5.5,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 3.5),
-        Text(
-          multiplier.label,
-          maxLines: 1,
-          softWrap: false,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            fontSize: 11,
-            height: 1.1,
-            fontWeight: FontWeight.w600,
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+    final isHigh = tier == ProxyMultiplierTier.high;
+    final baseStyle =
+        Theme.of(context).textTheme.labelSmall ?? const TextStyle();
+    final label = Text(
+      multiplier.label,
+      maxLines: 1,
+      softWrap: false,
+      semanticsLabel: isHigh
+          ? '高倍率 ${multiplier.label}'
+          : '倍率 ${multiplier.label}',
+      style: baseStyle.copyWith(
+        fontSize: 11,
+        height: 1.0,
+        fontWeight: isHigh ? FontWeight.w700 : FontWeight.w400,
+        color: colors.foreground,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final Widget badge = isHigh
+        ? DecoratedBox(
+            decoration: ShapeDecoration(
+              color: colors.background,
+              shape: const StadiumBorder(),
+            ),
+            child: Padding(
+              padding: _highBadgePadding,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: _highIconGap,
+                children: [
+                  Icon(
+                    Icons.warning_rounded,
+                    size: _highIconSize,
+                    color: colors.foreground,
+                  ),
+                  label,
+                ],
+              ),
+            ),
+          )
+        : label;
+    if (height == null) {
+      return badge;
+    }
+    return SizedBox(
+      height: height,
+      child: Center(widthFactor: 1, child: badge),
     );
   }
 }

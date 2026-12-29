@@ -15,13 +15,13 @@
 
 ---
 
-## 2. 定制功能清单（共 33 个文件：13 独占新增 + 20 官方修改）
+## 2. 定制功能清单（共 40 个文件：15 独占新增 + 25 官方修改）
 
 ### 2.1 四件搬运功能 + 官方原生能力确认
 
 | 功能 | 涉及文件 | 说明 |
 | --- | --- | --- |
-| **① 节点倍率新设计** | 新增 `lib/views/proxies/multiplier_badge.dart`、`test/views/proxies/multiplier_badge_test.dart`；改 `lib/views/proxies/card.dart` | 节点卡片右上角小圆点 + 倍率数字（蓝→靛→紫 6 档色阶，1x/无倍率隐藏），标题层清洗倍率片段与规整命名拆行；适配官方 `groupMapProvider` 与 `baseCard`/`Stack` 条件（`showMark \|\| showMultiplier`），不改动底层节点名。 |
+| **① 节点倍率新设计（对齐 FlClash Fork 定版样式）** | 新增 `lib/views/proxies/multiplier_badge.dart`、`test/views/proxies/multiplier_badge_test.dart`；改 `lib/views/proxies/card.dart` | 采用两级清晰样式：`1x` / 无倍率隐藏不占位；`<10x`（含 `<1x`）为无底色灰字（`11dp` 常规字重等宽数字，`onSurface` 浅色 `65%` / 深色 `60%`，满足 WCAG AA ≥4.5:1）；`≥10x` 为实心琥珀/深橙胶囊（浅色 `#B85408` / 深色 `#BD5600`，`StadiumBorder`）+ `12dp` 实心 `Icons.warning_rounded` 告警图标 + `11dp` 白色加粗等宽数字。标题层继续清洗倍率片段并保留规整双标签拆行；卡片右上角与标题首行垂直居中对齐并按档位动态预留避让宽度，不改动底层节点名。 |
 | **② 流量占比环 + Top 主机 / IP** | 新增 `lib/views/dashboard/widgets/traffic_ratio_panel.dart`；改 `lib/views/dashboard/widgets/traffic_usage.dart`、`lib/models/traffic_stats.dart`（及 `.g.dart` / `.freezed.dart`） | 保留官方 `dashboardSettled` 动画、`DashboardMarkPadding` 与 2x2 `_LargeTrafficUsage` 骨架；`enable=true`（已改默认开启并同步生成文件）时宽卡（2x1）与竖卡（1x2）渲染代理/直连占比环 + Top 主机/IP；内置跨午夜缓存自动清零与从流量统计页返回强制刷新。 |
 | **③ 网速累计** | 改 `lib/views/dashboard/widgets/network_speed.dart`、`network_speed_small.dart` | 复用官方 `totalTrafficProvider`，在大小网速卡中展示本会话累计上行/下行流量，适配官方新版 `_NetworkSpeedSmallContent` + `listEquals` 增量刷新结构。 |
 | **④ Shizuku 保后台标准档** | 新增 7 文件（`IKeepAliveService.aidl`、`ShizukuPlugin.kt`、`KeepAliveUserService.kt`、`ShizukuKeepAliveManager.kt`、`lib/plugins/shizuku.dart`、`lib/views/shizuku_keep_alive.dart`、`test/plugins/shizuku_test.dart`）；改 `build.gradle.kts`、`proguard-rules.pro`、`AndroidManifest.xml`、`MainActivity.kt`、`lib/views/other_setting.dart` | 官方 `dev.rikka.shizuku:api/provider:13.1.5` + 独立 MethodChannel 插件，与 VPN 链路完全隔离；AIDL 无参最小方法面、包名白名单校验、`ProcessBuilder` 参数数组、用完即毁；声明 `rikka.shizuku.ShizukuProvider` 及 `rikka.shizuku.**`/`moe.shizuku.**` R8 keep；已补 `onNullBinding`/`onBindingDied` 快速失败、`shouldShowRequestPermissionRationale()` 永久拒绝引导与「重新检测」loading + SnackBar 反馈；挂在官方 `other_setting.dart` 的 `system` 分组 `BatteryOptimizationItem` 下方。 |
@@ -57,7 +57,7 @@
   - 复用 `dart setup.dart macos --arch <arch> --env stable --standard` 生成 `.dmg`（`amd64` 自动禁用 Impeller），并额外用 `ditto` 打包 `.zip`（均附 `.sha256`）；跳过 Apple 签名与 `CORE_SIGNING_KEY` 不阻塞构建，README 已注明右键打开与 `xattr -cr /Applications/Bettbox.app`。
 - **`.github/workflows/kirz-sync-upstream.yml`**：
   - 每周一 UTC 01:17（北京时间 09:17）定时 + `workflow_dispatch` 触发，标准三方合并 `appshubcc/Bettbox@main` 到 `kirz-official`（严禁 `-X theirs`）；
-  - `protected_files` 覆盖全部 39 个定制文件（15 新增 + 24 修改）；`guard_errors` 逐项校验包名、签名守卫、更新隔离、Shizuku、倍率、占比环、网速累计、默认统计开关、README 与三平台工作流文件存在性；冲突或守卫失败自动开 Issue 并阻断推送。
+  - `protected_files` 覆盖全部 40 个定制文件（15 新增 + 25 修改）；`guard_errors` 逐项校验包名、签名守卫、更新隔离、Shizuku、倍率、占比环、网速累计、默认统计开关、README（含 `readme/README_zh.md`）与三平台工作流文件存在性；冲突或守卫失败自动开 Issue 并阻断推送。
 - **复用现有 Secrets**：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`（Android 必填，桌面端无需）；`SYNC_PAT`（可选，允许同步上游 workflow 变动并级联触发构建）。
 
 ---

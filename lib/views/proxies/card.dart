@@ -440,19 +440,19 @@ class ProxyCard extends StatelessWidget {
                 children: [
                   baseCard,
                   Positioned(
-                    top: 8,
-                    right: 10,
+                    top: showMark ? 8 : 10,
+                    right: showMark ? 10 : 12,
                     child: IgnorePointer(
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           if (visibleMultiplier != null)
-                            Padding(
-                              padding: EdgeInsets.only(top: showMark ? 0 : 2),
-                              child: ProxyMultiplierBadge(
-                                multiplier: visibleMultiplier,
-                              ),
+                            ProxyMultiplierBadge(
+                              multiplier: visibleMultiplier,
+                              height: showMark
+                                  ? null
+                                  : measure.bodyMediumHeight,
                             ),
                           if (visibleMultiplier != null && showMark)
                             const SizedBox(width: 6),
