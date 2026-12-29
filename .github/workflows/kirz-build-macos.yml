@@ -1,0 +1,156 @@
+name: Kirz Build macOS (Official Baseline)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kirz-official
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kirz-build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GO_VERSION: '1.26'
+  GO_DOWNLOAD_BASE_URL: 'https://github.com/MetaCubeX/go/releases/download/build'
+  SENTRY_BACKEND: none
+  APP_UPDATE_REPOSITORY: Veylune7/Bettbox
+
+jobs:
+  build-macos:
+    name: Build macOS ${{ matrix.arch }} Standard (DMG + ZIP)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            rust_target: aarch64-apple-darwin
+          - arch: amd64
+            rust_target: x86_64-apple-darwin
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Select Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode_26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "${xcode_26}" ]]; then
+            sudo xcode-select -s "${xcode_26}"
+          else
+            latest_xcode="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [[ -n "${latest_xcode}" ]]; then
+              sudo xcode-select -s "${latest_xcode}"
+            fi
+          fi
+          xcodebuild -version
+
+      - name: Setup Rust (macOS ${{ matrix.arch }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: bettbox-kirz-macos-${{ matrix.arch }}
+          workspaces: plugins/code_forge/rust
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-download-base-url: ${{ env.GO_DOWNLOAD_BASE_URL }}
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: '.fvmrc'
+          cache: true
+          cache-key: flutter-sdk-${{ runner.os }}-${{ hashFiles('.fvmrc') }}-${{ runner.arch }}
+
+      - name: Disable Swift Package Manager
+        shell: bash
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Build Bettbox macOS ${{ matrix.arch }} Standard (unsigned desktop build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "CARGO_INCREMENTAL=0" >> "${GITHUB_ENV}"
+          echo "::notice::macOS desktop build is unsigned/unnotarized; users need right-click Open or xattr -cr."
+          flutter --version
+          flutter pub get
+          dart run build_runner build -d
+          dart setup.dart macos --arch ${{ matrix.arch }} --env stable --standard
+
+      - name: Prepare versioned macOS artifacts and checksums
+        id: artifact
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          raw_version="$(awk '$1 == "version:" { print $2; exit }' pubspec.yaml)"
+          version_name="${raw_version%%+*}"
+          short_sha="${GITHUB_SHA:0:7}"
+
+          dmg_path="$(find dist -type f -name '*.dmg' -print | sort | head -n 1 || true)"
+          app_path="$(find build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' -print | sort | head -n 1 || true)"
+          if [[ -z "${dmg_path}" && -z "${app_path}" ]]; then
+            echo "Error: No macOS .dmg or .app found after build." >&2
+            exit 1
+          fi
+
+          out_dir="release-artifact"
+          mkdir -p "${out_dir}"
+          summary_files=""
+
+          if [[ -n "${dmg_path}" && -f "${dmg_path}" ]]; then
+            dmg_name="Bettbox-Fork-v${version_name}-${short_sha}-macos-standard-${TARGET_ARCH}.dmg"
+            cp "${dmg_path}" "${out_dir}/${dmg_name}"
+            (cd "${out_dir}" && shasum -a 256 "${dmg_name}" > "${dmg_name}.sha256")
+            summary_files+="- DMG: \`${dmg_name}\`"$'\n'
+          fi
+
+          if [[ -n "${app_path}" && -d "${app_path}" ]]; then
+            zip_name="Bettbox-Fork-v${version_name}-${short_sha}-macos-standard-${TARGET_ARCH}.zip"
+            ditto -c -k --sequesterRsrc --keepParent "${app_path}" "${out_dir}/${zip_name}"
+            (cd "${out_dir}" && shasum -a 256 "${zip_name}" > "${zip_name}.sha256")
+            summary_files+="- ZIP: \`${zip_name}\`"$'\n'
+          fi
+
+          echo "version=${version_name}" >> "${GITHUB_OUTPUT}"
+
+          {
+            echo "## Kirz Bettbox Fork macOS (${TARGET_ARCH}) Build (Official Baseline)"
+            echo
+            echo "- Version: \`v${version_name}\` (\`${raw_version}\`)"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Variant: \`standard\` (\`${TARGET_ARCH}\`)"
+            echo "- Signing: \`unsigned\` (run \`xattr -cr /Applications/Bettbox.app\` or right-click Open)"
+            echo "- Update Repository: \`${APP_UPDATE_REPOSITORY}\` (in-app downloader disabled by default)"
+            printf '%s' "${summary_files}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload macOS ${{ matrix.arch }} artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Bettbox-Fork-v${{ steps.artifact.outputs.version }}-macos-${{ matrix.arch }}-standard
+          path: release-artifact/**
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 30

@@ -1,0 +1,163 @@
+name: Kirz Build Windows x64 (Official Baseline)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - kirz-official
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kirz-build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GO_VERSION: '1.26'
+  GO_DOWNLOAD_BASE_URL: 'https://github.com/MetaCubeX/go/releases/download/build'
+  SENTRY_BACKEND: none
+  APP_UPDATE_REPOSITORY: Veylune7/Bettbox
+
+jobs:
+  build-windows-amd64:
+    name: Build Windows x64 Standard (Setup + Portable)
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - name: Enable Git long paths
+        shell: bash
+        run: git config --global core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Rust (Windows x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: bettbox-kirz-windows-amd64
+          workspaces: |
+            services/helper
+            plugins/code_forge/rust
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-download-base-url: ${{ env.GO_DOWNLOAD_BASE_URL }}
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Ensure unzip
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: '.fvmrc'
+          cache: true
+          cache-key: flutter-sdk-${{ runner.os }}-${{ hashFiles('.fvmrc') }}-${{ runner.arch }}
+
+      - name: Fetch dependencies, codegen and build Windows Standard core
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "CARGO_INCREMENTAL=0" >> "${GITHUB_ENV}"
+          flutter --version
+          flutter pub get
+          dart run build_runner build -d
+          dart setup.dart windows --arch amd64 --out core-only --standard
+
+      - name: Build Windows HelperService
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $coreHash = (Get-FileHash libclash/windows/BettboxCore.exe -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Core SHA256 (TOKEN for Helper): $coreHash"
+          "CORE_SHA256=$coreHash" | Out-File -FilePath $env:GITHUB_ENV -Append
+          dart setup.dart windows --arch amd64 --out helper --core-hash $coreHash --standard
+
+      - name: Build Bettbox Windows x64 Release (unsigned desktop build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "::notice::Windows desktop build is unsigned (SignPath skipped on personal fork)."
+          flutter build windows --release --verbose `
+            "--dart-define=CORE_SHA256=$env:CORE_SHA256" `
+            "--dart-define=APP_ENV=stable" `
+            "--dart-define=APP_STANDARD=true" `
+            "--dart-define=APP_UPDATE_REPOSITORY=$env:APP_UPDATE_REPOSITORY" `
+            "--dart-define=APP_ASSET_SUFFIX=windows-amd64-standard-setup.exe"
+
+      - name: Package Windows Installer and Portable ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          dart windows/packaging/exe/package_windows.dart --arch amd64 --standard --portable --env stable
+
+      - name: Prepare versioned Windows artifacts and checksums
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw_version="$(awk '$1 == "version:" { print $2; exit }' pubspec.yaml | tr -d '\r')"
+          version_name="${raw_version%%+*}"
+          short_sha="${GITHUB_SHA:0:7}"
+
+          setup_path="$(find dist -maxdepth 1 -type f -name '*.exe' -print | sort | head -n 1 || true)"
+          zip_path="$(find dist -maxdepth 1 -type f -name '*.zip' -print | sort | head -n 1 || true)"
+          if [[ -z "${setup_path}" && -z "${zip_path}" ]]; then
+            echo "Error: No Windows .exe or .zip artifact found under dist/." >&2
+            exit 1
+          fi
+
+          out_dir="release-artifact"
+          mkdir -p "${out_dir}"
+          summary_files=""
+
+          if [[ -n "${setup_path}" && -f "${setup_path}" ]]; then
+            setup_name="Bettbox-Fork-v${version_name}-${short_sha}-windows-standard-amd64-setup.exe"
+            cp "${setup_path}" "${out_dir}/${setup_name}"
+            (cd "${out_dir}" && sha256sum "${setup_name}" > "${setup_name}.sha256")
+            summary_files+="- Installer: \`${setup_name}\`"$'\n'
+          fi
+
+          if [[ -n "${zip_path}" && -f "${zip_path}" ]]; then
+            zip_name="Bettbox-Fork-v${version_name}-${short_sha}-windows-standard-amd64-portable.zip"
+            cp "${zip_path}" "${out_dir}/${zip_name}"
+            (cd "${out_dir}" && sha256sum "${zip_name}" > "${zip_name}.sha256")
+            summary_files+="- Portable: \`${zip_name}\`"$'\n'
+          fi
+
+          echo "version=${version_name}" >> "${GITHUB_OUTPUT}"
+
+          {
+            echo "## Kirz Bettbox Fork Windows x64 Build (Official Baseline)"
+            echo
+            echo "- Version: \`v${version_name}\` (\`${raw_version}\`)"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Variant: \`standard\`"
+            echo "- Signing: \`unsigned\` (desktop build proceeds without SignPath)"
+            echo "- Update Repository: \`${APP_UPDATE_REPOSITORY}\` (in-app downloader disabled by default)"
+            printf '%s' "${summary_files}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload Windows x64 artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Bettbox-Fork-v${{ steps.artifact.outputs.version }}-windows-amd64-standard
+          path: release-artifact/**
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 30
