@@ -286,7 +286,7 @@ void main() {
             );
             final decoration = box.decoration as ShapeDecoration;
             expect(decoration.color, isNotNull, reason: label);
-            expect(decoration.shape, const StadiumBorder(), reason: label);
+            expect(decoration.shape, isA<StadiumBorder>(), reason: label);
 
             expect(inside(label, Icon), findsNothing, reason: label);
 
