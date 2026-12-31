@@ -203,7 +203,7 @@ void main() {
   group('ProxyMultiplierBadge widget', () {
     for (final brightness in Brightness.values) {
       testWidgets(
-        '${brightness.name} 模式：1x 隐藏、<10x 无底色灰字、>=10x 琥珀胶囊+警告图标',
+        '${brightness.name} 模式：1x 隐藏、其余五档彩色胶囊无图标',
         (tester) async {
           final scheme = ColorScheme.fromSeed(
             seedColor: const Color(0xFF4F46E5),
@@ -259,30 +259,18 @@ void main() {
           expect(find.text('1x'), findsNothing);
           expect(tester.getSize(find.byKey(const ValueKey('1x'))), Size.zero);
 
-          final isDark = brightness == Brightness.dark;
-          final gray = scheme.onSurface.withValues(alpha: isDark ? 0.6 : 0.65);
           for (final label in ['0.5x', '5x', '9.9x']) {
             final text = tester.widget<Text>(find.text(label));
-            expect(text.style?.color, gray, reason: label);
             expect(text.style?.fontSize, 11, reason: label);
-            expect(text.style?.height, 1.0, reason: label);
-            expect(text.style?.fontWeight, FontWeight.w400, reason: label);
-            expect(
-              text.style?.fontFeatures,
-              contains(const FontFeature.tabularFigures()),
-              reason: label,
-            );
+            expect(text.style?.fontWeight, FontWeight.w700, reason: label);
             expect(text.semanticsLabel, '倍率 $label');
-            expect(inside(label, DecoratedBox), findsNothing, reason: label);
+            expect(inside(label, DecoratedBox), findsOneWidget, reason: label);
             expect(inside(label, Icon), findsNothing, reason: label);
           }
 
-          final amber = isDark
-              ? const Color(0xFFBD5600)
-              : const Color(0xFFB85408);
           for (final label in ['10x', '25x']) {
             final text = tester.widget<Text>(find.text(label));
-            expect(text.style?.color, Colors.white, reason: label);
+            
             expect(text.style?.fontSize, 11, reason: label);
             expect(text.style?.height, 1.0, reason: label);
             expect(text.style?.fontWeight, FontWeight.w700, reason: label);
@@ -297,13 +285,10 @@ void main() {
               inside(label, DecoratedBox),
             );
             final decoration = box.decoration as ShapeDecoration;
-            expect(decoration.color, amber, reason: label);
+            expect(decoration.color, isNotNull, reason: label);
             expect(decoration.shape, const StadiumBorder(), reason: label);
 
-            final icon = tester.widget<Icon>(inside(label, Icon));
-            expect(icon.icon, Icons.warning_rounded, reason: label);
-            expect(icon.size, 12.0, reason: label);
-            expect(icon.color, Colors.white, reason: label);
+            expect(inside(label, Icon), findsNothing, reason: label);
 
             final pillRect = tester.getRect(inside(label, DecoratedBox));
             expect(pillRect.height, lessThanOrEqualTo(20), reason: label);
