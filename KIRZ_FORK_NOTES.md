@@ -9,7 +9,9 @@
 - **上游仓库**：`https://github.com/appshubcc/Bettbox.git`
 - **上游分支**：`main`
 - **迁移基线 Commit**：`fcc1df4e`（2026-12-25，`Fix profile columns with merged cards (#783)`）
-- **应用版本（`pubspec.yaml`）**：`1.20.7+2026122401`（`versionCode = 2026122401`，高于旧 uclort 基线 `2026121801`，支持同包名同签名直接覆盖安装）
+- **当前已合并上游**：正式版 `v1.20.7` @ `1a033967`（`1a0339670ae7`，2027-01-01）；合并方式为标准三方合并，唯一冲突 `lib/views/dashboard/widgets/network_speed.dart` 已人工解决（采用上游新版卡片结构并保留 `_cumulativeTraffic` 累计流量行）
+- **应用版本（`pubspec.yaml`）**：`1.20.7+2027010101`（`versionCode = 2027010101`，高于上一基线 `2026122401` 与旧 uclort 基线 `2026121801`，支持同包名同签名直接覆盖安装）
+- **上游 v1.20.7 行为变化备忘**：`ProxiesStyle.delayStability` / `smartTakeover` 默认改为开启（Smart 默认开，与 Fork 倍率徽章无冲突）；新增免责声明与更新检查重构（`lib/widgets/disclaimer.dart`）、Android 全量 DNS 劫持、单节点订阅；Fork 更新隔离（`repository` 默认 `Veylune7/Bettbox` + `_enableInAppUpdater` 默认关）不受影响。
 - **Flutter 工具链（`.fvmrc`）**：`3.47.9`
 - **目标分支**：`Veylune7/Bettbox@kirz-official`
 
@@ -21,9 +23,9 @@
 
 | 功能 | 涉及文件 | 说明 |
 | --- | --- | --- |
-| **① 节点倍率新设计（对齐 FlClash Fork 定版样式）** | 新增 `lib/views/proxies/multiplier_badge.dart`、`test/views/proxies/multiplier_badge_test.dart`；改 `lib/views/proxies/card.dart` | 采用两级清晰样式：`1x` / 无倍率隐藏不占位；`<10x`（含 `<1x`）为无底色灰字（`11dp` 常规字重等宽数字，`onSurface` 浅色 `65%` / 深色 `60%`，满足 WCAG AA ≥4.5:1）；`≥10x` 为实心琥珀/深橙胶囊（浅色 `#B85408` / 深色 `#BD5600`，`StadiumBorder`）+ `12dp` 实心 `Icons.warning_rounded` 告警图标 + `11dp` 白色加粗等宽数字。标题层继续清洗倍率片段并保留规整双标签拆行；卡片右上角与标题首行垂直居中对齐并按档位动态预留避让宽度，不改动底层节点名。 |
+| **① 节点倍率新设计（对齐 FlClash Fork 定版样式）** | 新增 `lib/views/proxies/multiplier_badge.dart`、`test/views/proxies/multiplier_badge_test.dart`；改 `lib/views/proxies/card.dart` | 采用五档彩色胶囊样式（`0c255573` 起，对齐 FlClash Fork）：`1x` / 无倍率隐藏不占位；`<1x` 蓝 `#2B8AE2`；`1x~3x` 黄 `#EAB823`；`3x~5x` 橙黄 `#F29F18`；`5x~10x` 橙 `#F27B1A`；`≥10x` 红 `#EF533B`（均为 `StadiumBorder` 胶囊，`18dp` 高、`11dp` 粗体等宽数字）。浅色模式为 `82%` 不透明实色填充 + 白字；深色模式为 `24%`（`≥10x` 为 `26%`）透明填充 + 同色系亮字与细描边。标题层继续清洗倍率片段并保留规整双标签拆行；卡片右上角按倍率文案宽度动态预留避让宽度（与智能/锁定标记并排），不改动底层节点名。 |
 | **② 流量占比环 + Top 主机 / IP** | 新增 `lib/views/dashboard/widgets/traffic_ratio_panel.dart`；改 `lib/views/dashboard/widgets/traffic_usage.dart`、`lib/models/traffic_stats.dart`（及 `.g.dart` / `.freezed.dart`） | 保留官方 `dashboardSettled` 动画、`DashboardMarkPadding` 与 2x2 `_LargeTrafficUsage` 骨架；`enable=true`（已改默认开启并同步生成文件）时宽卡（2x1）与竖卡（1x2）渲染代理/直连占比环 + Top 主机/IP；内置跨午夜缓存自动清零与从流量统计页返回强制刷新。 |
-| **③ 网速累计** | 改 `lib/views/dashboard/widgets/network_speed.dart`、`network_speed_small.dart` | 复用官方 `totalTrafficProvider`，在大小网速卡中展示本会话累计上行/下行流量，适配官方新版 `_NetworkSpeedSmallContent` + `listEquals` 增量刷新结构。 |
+| **③ 网速累计** | 改 `lib/views/dashboard/widgets/network_speed.dart`、`network_speed_small.dart` | 复用官方 `totalTrafficProvider`，在大小网速卡中展示本会话累计上行/下行流量，适配官方新版 `_NetworkSpeedSmallContent` + `listEquals` 增量刷新结构，以及 v1.20.7 起网速卡的 `showSpeedTest` 入口与桌面/移动端分栏布局（非 Tile 形态下累计流量行位于速度区与折线图之间）。 |
 | **④ Shizuku 保后台标准档** | 新增 7 文件（`IKeepAliveService.aidl`、`ShizukuPlugin.kt`、`KeepAliveUserService.kt`、`ShizukuKeepAliveManager.kt`、`lib/plugins/shizuku.dart`、`lib/views/shizuku_keep_alive.dart`、`test/plugins/shizuku_test.dart`）；改 `build.gradle.kts`、`proguard-rules.pro`、`AndroidManifest.xml`、`MainActivity.kt`、`lib/views/other_setting.dart` | 官方 `dev.rikka.shizuku:api/provider:13.1.5` + 独立 MethodChannel 插件，与 VPN 链路完全隔离；AIDL 无参最小方法面、包名白名单校验、`ProcessBuilder` 参数数组、用完即毁；声明 `rikka.shizuku.ShizukuProvider` 及 `rikka.shizuku.**`/`moe.shizuku.**` R8 keep；已补 `onNullBinding`/`onBindingDied` 快速失败、`shouldShowRequestPermissionRationale()` 永久拒绝引导与「重新检测」loading + SnackBar 反馈；挂在官方 `other_setting.dart` 的 `system` 分组 `BatteryOptimizationItem` 下方。 |
 | **⑤ 策略组当前节点 + 延迟** | 0 改动（官方原生） | 官方 `card.dart`（`_ProxyDesc` + `ProxyDelayText`）在默认 `ProxyCardType.expand` 下原生展示子策略组当前选中节点与延迟（未测速时显闪电图标 ⚡）。 |
 
@@ -64,7 +66,7 @@
 
 ## 4. 覆盖安装与从旧 `kirz-custom` 过渡说明
 
-- 本分支生成的 Release APK 与此前 `kirz-custom` 正式签名包共享 `com.appshub.bettbox.fork` 包名与同一 Keystore，且 `versionCode`（`2026122401`）高于旧包（`2026121801`），**可直接覆盖安装**：
+- 本分支生成的 Release APK 与此前 `kirz-custom` 正式签名包共享 `com.appshub.bettbox.fork` 包名与同一 Keystore，且 `versionCode`（`2027010101`）高于旧包（`2026121801`），**可直接覆盖安装**：
   - 订阅、配置与本机设置无缝保留（官方 `Config.compatibleFromJson` 自动忽略旧 uclort 扩展字段，`retentionDays: 62` 自动映射至 `90`）；
   - 历史 `.dat` 流量统计无缝保留（Go `gob` 自动忽略 uclort 扩展字段）；
   - Shizuku-Next 永久授权保持有效，无需重新授权。

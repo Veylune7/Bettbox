@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 节点倍率分档（与 FlClash Fork 定版样式一致）：
-/// - `standard`（1x）：隐藏不占位；
-/// - `regular`（<10x，含 <1x）：无底色灰字；
-/// - `high`（>=10x）：实心琥珀/深橙胶囊 + 警告图标 + 白色加粗。
+/// 节点倍率分档（与 FlClash Fork 定版样式一致，五档彩色胶囊）：
+/// - standard（1x）：隐藏不占位；
+/// - regular（<10x，含 <1x）：彩色胶囊，颜色随倍率升高由蓝渐至橙；
+/// - high（>=10x）：红色胶囊 + 警告图标。
 enum ProxyMultiplierTier { standard, regular, high }
 
 /// 节点倍率解析结果。
